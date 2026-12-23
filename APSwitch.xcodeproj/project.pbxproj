@@ -24,6 +24,7 @@
 		100000100000000000000001 /* NetworkHealthModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000100000000000000001 /* NetworkHealthModels.swift */; };
 		100000150000000000000001 /* NetworkHealthMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000150000000000000001 /* NetworkHealthMonitor.swift */; };
 		100000160000000000000001 /* LaunchAtLoginManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000160000000000000001 /* LaunchAtLoginManager.swift */; };
+		100000170000000000000001 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = 200000170000000000000001 /* AppIcon.icns */; };
 		100000110000000000000001 /* MockClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000110000000000000001 /* MockClock.swift */; };
 		100000120000000000000001 /* MockWiFiService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000120000000000000001 /* MockWiFiService.swift */; };
 		100000130000000000000001 /* BSSIDFormattingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000130000000000000001 /* BSSIDFormattingTests.swift */; };
@@ -59,6 +60,7 @@
 		200000100000000000000001 /* NetworkHealthModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkHealthModels.swift; sourceTree = "<group>"; };
 		200000150000000000000001 /* NetworkHealthMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkHealthMonitor.swift; sourceTree = "<group>"; };
 		200000160000000000000001 /* LaunchAtLoginManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchAtLoginManager.swift; sourceTree = "<group>"; };
+		200000170000000000000001 /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = AppIcon.icns; sourceTree = "<group>"; };
 		200000110000000000000001 /* MockClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockClock.swift; sourceTree = "<group>"; };
 		200000120000000000000001 /* MockWiFiService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockWiFiService.swift; sourceTree = "<group>"; };
 		200000130000000000000001 /* BSSIDFormattingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BSSIDFormattingTests.swift; sourceTree = "<group>"; };
@@ -103,6 +105,7 @@
 				300000040000000000000001 /* Services */,
 				300000050000000000000001 /* Coordinator */,
 				300000060000000000000001 /* Views */,
+				300000070000000000000001 /* Resources */,
 			);
 			path = APSwitch;
 			sourceTree = "<group>";
@@ -159,6 +162,14 @@
 			path = Views;
 			sourceTree = "<group>";
 		};
+		300000070000000000000001 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				200000170000000000000001 /* AppIcon.icns */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
 		300000100000000000000001 /* APSwitchTests */ = {
 			isa = PBXGroup;
 			children = (
@@ -196,6 +207,7 @@
 			buildPhases = (
 				500000010000000000000001 /* Sources */,
 				400000010000000000000001 /* Frameworks */,
+				550000010000000000000001 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -260,6 +272,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		550000010000000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				100000170000000000000001 /* AppIcon.icns in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		500000010000000000000001 /* Sources */ = {
