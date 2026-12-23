@@ -47,6 +47,8 @@ struct MenuPanelView: View {
 
             if viewModel.switchPhase.isBusy {
                 switchProgressBanner
+            } else if let waitState = viewModel.pendingSignalWait {
+                pendingSignalWaitBanner(waitState)
             } else if let result = viewModel.lastSwitchResult {
                 switchResultBanner(result)
             }
@@ -145,7 +147,54 @@ struct MenuPanelView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-            // 2. 网络异常监控
+            // 2. 等待信号占优策略配置
+            VStack(alignment: .leading, spacing: 8) {
+                Text("等待信号占优切换")
+                    .font(.system(size: 12.5, weight: .medium))
+
+                HStack {
+                    Text("等待限时")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Picker("", selection: $viewModel.waitTimeoutSeconds) {
+                        Text("30 秒").tag(30)
+                        Text("45 秒").tag(45)
+                        Text("60 秒").tag(60)
+                        Text("120 秒").tag(120)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .controlSize(.small)
+                    .frame(width: 215)
+                }
+
+                HStack {
+                    Text("最大尝试次数")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Picker("", selection: $viewModel.waitMaxAttempts) {
+                        Text("1 次").tag(1)
+                        Text("2 次").tag(2)
+                        Text("3 次").tag(3)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .controlSize(.small)
+                    .frame(width: 150)
+                }
+
+                Text("仅在主动选择「等待信号占优」后生效，当目标 RSSI ≥ 当前时自动切换，超时或成功后立即停止。")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            // 3. 网络异常监控
             VStack(alignment: .leading, spacing: 4) {
                 Toggle(isOn: $viewModel.isHealthMonitoringEnabled) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -516,6 +565,52 @@ struct MenuPanelView: View {
             (health.status == .abnormal ? Color.red.opacity(0.11) : Color.primary.opacity(0.035)),
             in: RoundedRectangle(cornerRadius: 8, style: .continuous)
         )
+    }
+
+    // MARK: - 限时等待信号占优横幅
+
+    private func pendingSignalWaitBanner(_ wait: PendingSignalWaitState) -> some View {
+        let targetCh = wait.targetChannel.map { "信道 \($0)" } ?? "信道未知"
+        let currentCh = wait.currentChannel.map { "信道 \($0)" } ?? "信道未知"
+        let targetRSSI = wait.targetRSSI.map { "\($0) dBm" } ?? "暂未扫到"
+        let currentRSSI = wait.currentRSSI.map { "\($0) dBm" } ?? "- dBm"
+
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("等待信号占优（剩余 \(wait.remainingSeconds) 秒 · 第 \(wait.attemptIndex)/\(wait.maxAttempts) 次）")
+                    .font(.system(size: 12, weight: .semibold))
+                Spacer()
+            }
+
+            Text("目标 \(targetCh)（\(targetRSSI)）vs 当前 \(currentCh)（\(currentRSSI)）")
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(.secondary)
+
+            if let note = wait.note {
+                Text(note)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.orange)
+            }
+
+            HStack(spacing: 8) {
+                Button("立即切换") {
+                    viewModel.triggerImmediateFromPendingWait()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+
+                Button("取消") {
+                    viewModel.cancelPendingSignalWait()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     // MARK: - 切换进度与结果提示

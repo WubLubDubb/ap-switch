@@ -76,13 +76,16 @@ macOS requires Location Services permission for CoreWLAN to expose SSID and BSSI
 - The currently connected AP is pinned at the top; other candidates sharing the same SSID are sorted by descending RSSI with full BSSID, band, channel, and signal strength. Expand any row to view its security mode.
 - When **Anomaly Monitor** is enabled, the panel shows live gateway latency and probe status. Any gateway timeout, high latency (≥ 300 ms), DNS failure, or direct HTTPS probe failure turns the menu bar icon red.
 
-### 3. Single Manual Switch & Cancellation
+### 3. Manual Switch & "Wait for Stronger Signal"
 
-1. Click any non-current candidate row to open the native confirmation dialog showing source/target BSSID, channel, and brief disconnect notice.
-2. Enter the current Wi-Fi password (optionally check **Remember in APSwitch Keychain**, off by default) and click **Confirm Switch**. Clicking **Cancel** or leaving the password empty preserves the current connection without disconnecting.
-3. The switch executes strictly once:
+1. Click any non-current candidate row to open the native confirmation dialog showing source/target BSSID, channel, live RSSI, and brief disconnect notice.
+2. Enter the current Wi-Fi password (optionally check **Remember in APSwitch Keychain**, off by default) and choose:
+   - **Switch Now**: Immediately execute a single standard switch;
+   - **Wait for Stronger Signal**: Poll every 2.5s within a bounded window and automatically trigger a switch once `target RSSI ≥ current RSSI` (automatically stops on success, timeout, or max attempts; both timeout 30–120s and max attempts 1–3 are configurable in **Settings**, and you can cancel or switch immediately at any time);
+   - **Cancel**: Preserve the current connection without disconnecting.
+3. Each switch executes strictly once:
    `Pre-disconnect re-validation → Single disassociate → Wait for offline → Fresh rescan → Single associate → 5 consecutive 1-second verification hits (up to 15s)`
-4. Closing the menu bar panel does not cancel an in-flight switch; reopen it anytime to view live progress.
+4. The candidate list merges same-SSID APs seen within the last 2 minutes to prevent 5 GHz DFS channels (such as channel 64) from disappearing due to occasional passive-scan misses. Closing the panel never cancels an active switch or wait task.
 
 ### 4. Failure Recovery
 

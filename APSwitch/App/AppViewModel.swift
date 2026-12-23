@@ -2,9 +2,27 @@ import AppKit
 import Combine
 import Foundation
 
+/// 限时等待信号占优的实时展示状态（绝不包含密码）
+public struct PendingSignalWaitState: Sendable, Equatable {
+    public let targetBSSID: String
+    public let targetChannel: Int?
+    public let targetRSSI: Int?
+    public let currentChannel: Int?
+    public let currentRSSI: Int?
+    public let remainingSeconds: Int
+    public let attemptIndex: Int
+    public let maxAttempts: Int
+    public let note: String?
+}
+
 /// 菜单栏面板主视图模型，统一协调只读状态刷新、事件监听与手动切换流程
 @MainActor
 public final class AppViewModel: ObservableObject {
+    private enum DefaultsKey {
+        static let waitTimeoutSeconds = "apswitch.waitTimeoutSeconds"
+        static let waitMaxAttempts = "apswitch.waitMaxAttempts"
+    }
+
     @Published public private(set) var currentSnapshot: ConnectionSnapshot?
     @Published public private(set) var candidates: [AccessPointCandidate] = []
     @Published public private(set) var lastUpdatedAt: Date?
@@ -14,6 +32,21 @@ public final class AppViewModel: ObservableObject {
     @Published public private(set) var authorizationState: LocationAuthorizationState
     @Published public private(set) var hasSavedPasswordForCurrentNetwork: Bool = false
     @Published public private(set) var healthSnapshot: NetworkHealthSnapshot = .unknown
+    @Published public private(set) var pendingSignalWait: PendingSignalWaitState?
+
+    /// 等待信号占优的限时秒数（默认 45 秒，可在设置页调整）
+    @Published public var waitTimeoutSeconds: Int {
+        didSet {
+            UserDefaults.standard.set(waitTimeoutSeconds, forKey: DefaultsKey.waitTimeoutSeconds)
+        }
+    }
+
+    /// 等待信号占优模式的最大尝试次数（默认 1 次，可在设置页调整，最高 3 次）
+    @Published public var waitMaxAttempts: Int {
+        didSet {
+            UserDefaults.standard.set(waitMaxAttempts, forKey: DefaultsKey.waitMaxAttempts)
+        }
+    }
     @Published public var isHealthMonitoringEnabled: Bool = true {
         didSet {
             if isHealthMonitoringEnabled {
@@ -40,7 +73,14 @@ public final class AppViewModel: ObservableObject {
     private let healthProbe: NetworkHealthProbing
     private var connectionObserver: ConnectionObserver?
     private var healthMonitorTask: Task<Void, Never>?
+    private var signalWaitTask: Task<Void, Never>?
+    private var forceImmediateFromWait = false
     private var cancellables: Set<AnyCancellable> = []
+
+    /// 同 SSID 近期扫描缓存（2 分钟内），防止 DFS 信道（如 64）因单次被动扫描漏扫而从列表闪现消失
+    private var recentSSIDData: Data?
+    private var recentCandidatesByBSSID: [String: (candidate: AccessPointCandidate, seenAt: Date)] = [:]
+    private let recentCandidateRetentionSeconds: TimeInterval = 120
 
     /// 刷新序号，防止耗时较长的旧扫描结果覆盖最新状态
     private var refreshGeneration: UInt64 = 0
@@ -55,6 +95,11 @@ public final class AppViewModel: ObservableObject {
         fileLogger: RollingFileLogger = RollingFileLogger(),
         clock: SwitchClock = SystemSwitchClock()
     ) {
+        let savedTimeout = UserDefaults.standard.integer(forKey: DefaultsKey.waitTimeoutSeconds)
+        self.waitTimeoutSeconds = savedTimeout > 0 ? savedTimeout : 45
+        let savedAttempts = UserDefaults.standard.integer(forKey: DefaultsKey.waitMaxAttempts)
+        self.waitMaxAttempts = (1...3).contains(savedAttempts) ? savedAttempts : 1
+
         self.wifiService = wifiService
         self.locationAccess = locationAccess
         self.confirmationPresenter = confirmationPresenter
@@ -201,7 +246,7 @@ public final class AppViewModel: ObservableObject {
 
     /// 当前是否允许用户发起手动切换
     public var canInitiateSwitch: Bool {
-        guard !switchCoordinator.isBusy else { return false }
+        guard !switchCoordinator.isBusy, pendingSignalWait == nil else { return false }
         guard let snapshot = currentSnapshot, snapshot.isFullyReadableConnected else { return false }
         return snapshot.security.isSupportedForManualSwitch
     }
@@ -244,15 +289,22 @@ public final class AppViewModel: ObservableObject {
 
         guard snapshot.isFullyReadableConnected, let ssidData = snapshot.ssidData else {
             candidates = []
+            recentSSIDData = nil
+            recentCandidatesByBSSID.removeAll()
             scanErrorMessage = nil
             return
+        }
+
+        if recentSSIDData != ssidData {
+            recentSSIDData = ssidData
+            recentCandidatesByBSSID.removeAll()
         }
 
         if includeScan {
             do {
                 let batch = try await wifiService.scanForNetworks(ssidData: ssidData, authorization: auth)
                 guard myGeneration == refreshGeneration else { return }
-                candidates = batch.candidates
+                candidates = mergeRecentCandidates(fresh: batch.candidates, scannedAt: batch.scannedAt)
                 lastUpdatedAt = batch.scannedAt
                 scanErrorMessage = nil
             } catch {
@@ -261,9 +313,19 @@ public final class AppViewModel: ObservableObject {
             }
         }
 
-        if isHealthMonitoringEnabled, !switchCoordinator.isBusy {
+        if isHealthMonitoringEnabled, !switchCoordinator.isBusy, pendingSignalWait == nil {
             await runSingleHealthCheck()
         }
+    }
+
+    /// 合并最近 2 分钟内同 SSID 扫到过的接入点，防止 DFS 信道（如 64）因单次漏扫从列表中消失
+    private func mergeRecentCandidates(fresh: [AccessPointCandidate], scannedAt: Date) -> [AccessPointCandidate] {
+        for item in fresh {
+            recentCandidatesByBSSID[item.bssid] = (item, scannedAt)
+        }
+        let expireBefore = scannedAt.addingTimeInterval(-recentCandidateRetentionSeconds)
+        recentCandidatesByBSSID = recentCandidatesByBSSID.filter { $0.value.seenAt >= expireBefore }
+        return recentCandidatesByBSSID.values.map(\.candidate)
     }
 
     /// 启动后台定时网络健康探测（仅只读探测，发现异常仅标红菜单栏图标，绝不自动切换）
@@ -276,7 +338,7 @@ public final class AppViewModel: ObservableObject {
             }
             while !Task.isCancelled {
                 guard let self else { break }
-                if self.isHealthMonitoringEnabled && !self.switchCoordinator.isBusy {
+                if self.isHealthMonitoringEnabled && !self.switchCoordinator.isBusy && self.pendingSignalWait == nil {
                     await self.runSingleHealthCheck()
                 }
                 try? await Task.sleep(for: .seconds(8))
@@ -394,6 +456,7 @@ public final class AppViewModel: ObservableObject {
         guard alert.runModal() == .alertFirstButtonReturn else { return }
 
         stopHealthMonitoringLoop()
+        cancelPendingSignalWait()
         connectionObserver?.stop()
 
         // 1. 取消开机自启
@@ -463,9 +526,23 @@ public final class AppViewModel: ObservableObject {
         }
     }
 
-    /// 用户点击某个候选接入点，发起确认弹窗并按需执行单次手动切换
+    /// 取消正在进行的限时等待信号占优任务
+    public func cancelPendingSignalWait() {
+        signalWaitTask?.cancel()
+        signalWaitTask = nil
+        pendingSignalWait = nil
+        forceImmediateFromWait = false
+    }
+
+    /// 在等待信号占优期间，用户主动要求不等了、立即执行切换
+    public func triggerImmediateFromPendingWait() {
+        guard pendingSignalWait != nil else { return }
+        forceImmediateFromWait = true
+    }
+
+    /// 用户点击某个候选接入点，发起确认弹窗并按需执行单次手动切换或限时等待信号占优切换
     public func initiateSwitch(to candidate: AccessPointCandidate) {
-        guard !switchCoordinator.isBusy else { return }
+        guard !switchCoordinator.isBusy, pendingSignalWait == nil else { return }
         guard let source = currentSnapshot, source.isFullyReadableConnected else { return }
         guard source.bssid != candidate.bssid else { return }
         guard source.security.isSupportedForManualSwitch else { return }
@@ -489,7 +566,9 @@ public final class AppViewModel: ObservableObject {
             source: source,
             target: candidate,
             prefilledPassword: prefilledPassword,
-            hadSavedPassword: hadSavedPassword
+            hadSavedPassword: hadSavedPassword,
+            waitTimeoutSeconds: waitTimeoutSeconds,
+            waitMaxAttempts: waitMaxAttempts
         ) else {
             return
         }
@@ -504,45 +583,189 @@ public final class AppViewModel: ObservableObject {
             }
         }
 
-        let password = confirmation.password
+        switch confirmation.triggerMode {
+        case .immediate:
+            let intent = SwitchIntent(
+                sourceSnapshot: source,
+                targetBSSID: candidate.bssid,
+                targetChannel: candidate.channel,
+                targetBand: candidate.band
+            )
+            runSingleSwitchTask(intent: intent, password: confirmation.password)
 
-        let intent = SwitchIntent(
-            sourceSnapshot: source,
-            targetBSSID: candidate.bssid,
-            targetChannel: candidate.channel,
-            targetBand: candidate.band
-        )
+        case .waitForBetterSignal:
+            startSignalWaitSwitch(
+                initialSource: source,
+                target: candidate,
+                password: confirmation.password,
+                timeoutSeconds: waitTimeoutSeconds,
+                maxAttempts: waitMaxAttempts
+            )
+        }
+    }
 
+    private func runSingleSwitchTask(intent: SwitchIntent, password: String) {
         let previousCandidateCount = candidates.count
 
         // 关闭面板不取消请求：任务绑定在 AppViewModel / SwitchCoordinator 生命周期内
         Task { @MainActor [weak self] in
             guard let self else { return }
             let result = await self.switchCoordinator.executeSwitch(intent: intent, password: password)
-            if let result {
-                self.fileLogger.log(
-                    category: "switch",
-                    event: result.isSuccess ? "succeeded" : "finished",
-                    details: [
-                        "target_bssid": BSSIDFormatter.fullDisplay(result.targetBSSID),
-                        "actual_bssid": result.finalSnapshot?.bssid.map(BSSIDFormatter.fullDisplay) ?? "-",
-                        "actual_channel": result.finalSnapshot?.channel.map(String.init) ?? "-",
-                        "disassoc": String(result.didDisassociate),
-                        "assoc": String(result.didIssueAssociate),
-                        "hits": String(result.consecutiveHits),
-                        "reason": String(describing: result.endReason),
-                        "err_code": result.associateError.map { String($0.code) } ?? "0"
-                    ]
-                )
+            self.logSwitchResultIfPresent(result)
+            await self.refreshAfterSwitch(previousCandidateCount: previousCandidateCount)
+        }
+    }
+
+    /// 限时等待目标信号 >= 当前信号后自动触发切换（受最大时长与最大次数双重约束，随时可取消）
+    private func startSignalWaitSwitch(
+        initialSource: ConnectionSnapshot,
+        target: AccessPointCandidate,
+        password: String,
+        timeoutSeconds: Int,
+        maxAttempts: Int
+    ) {
+        cancelPendingSignalWait()
+        guard let expectedSSIDData = initialSource.ssidData else { return }
+
+        let deadline = Date().addingTimeInterval(TimeInterval(timeoutSeconds))
+        let totalAttempts = max(1, min(maxAttempts, 3))
+
+        pendingSignalWait = PendingSignalWaitState(
+            targetBSSID: target.bssid,
+            targetChannel: target.channel,
+            targetRSSI: target.rssi,
+            currentChannel: initialSource.channel,
+            currentRSSI: initialSource.rssi,
+            remainingSeconds: timeoutSeconds,
+            attemptIndex: 1,
+            maxAttempts: totalAttempts,
+            note: nil
+        )
+
+        signalWaitTask = Task { @MainActor [weak self] in
+            var secret = password
+            defer {
+                secret = ""
+                self?.pendingSignalWait = nil
+                self?.signalWaitTask = nil
+                self?.forceImmediateFromWait = false
             }
-            // 切换结束后做一次只读刷新以更新界面显示（绝不自动重连）
-            await self.refresh(includeScan: true)
-            // 刚完成关联时网卡可能尚未扫全其他信道；若此前有多个候选但本次仅扫到 0~1 条，稍后再补扫一次
-            if previousCandidateCount > 1, self.candidates.count <= 1, !self.switchCoordinator.isBusy {
-                try? await Task.sleep(for: .milliseconds(1500))
-                if !self.switchCoordinator.isBusy {
-                    await self.refresh(includeScan: true)
+
+            var attemptsUsed = 0
+
+            while !Task.isCancelled {
+                guard let self else { return }
+                let remaining = Int(ceil(deadline.timeIntervalSinceNow))
+                if remaining <= 0 || attemptsUsed >= totalAttempts {
+                    self.fileLogger.log(
+                        category: "wait_switch",
+                        event: "timeout_or_limit",
+                        details: [
+                            "target_bssid": BSSIDFormatter.fullDisplay(target.bssid),
+                            "attempts_used": String(attemptsUsed),
+                            "max_attempts": String(totalAttempts)
+                        ]
+                    )
+                    return
                 }
+
+                self.locationAccess.refreshStatus()
+                let auth = self.locationAccess.authorizationState
+                guard auth.isAuthorized else { return }
+
+                let snap = await self.wifiService.readCurrentSnapshot(authorization: auth)
+                self.currentSnapshot = snap
+                guard snap.isFullyReadableConnected, snap.ssidData == expectedSSIDData else {
+                    return
+                }
+                if snap.bssid == target.bssid {
+                    // 已经在目标接入点上，直接结束等待
+                    return
+                }
+
+                var latestTargetCandidate: AccessPointCandidate?
+                if let batch = try? await self.wifiService.scanForNetworks(ssidData: expectedSSIDData, authorization: auth) {
+                    self.candidates = self.mergeRecentCandidates(fresh: batch.candidates, scannedAt: batch.scannedAt)
+                    self.lastUpdatedAt = batch.scannedAt
+                    latestTargetCandidate = batch.candidates.first(where: { $0.bssid == target.bssid })
+                }
+
+                let currentRSSI = snap.rssi
+                let targetRSSI = latestTargetCandidate?.rssi
+                let targetChannel = latestTargetCandidate?.channel ?? target.channel
+                let nextAttemptIndex = min(attemptsUsed + 1, totalAttempts)
+
+                self.pendingSignalWait = PendingSignalWaitState(
+                    targetBSSID: target.bssid,
+                    targetChannel: targetChannel,
+                    targetRSSI: targetRSSI,
+                    currentChannel: snap.channel,
+                    currentRSSI: currentRSSI,
+                    remainingSeconds: max(0, Int(ceil(deadline.timeIntervalSinceNow))),
+                    attemptIndex: nextAttemptIndex,
+                    maxAttempts: totalAttempts,
+                    note: latestTargetCandidate == nil ? "本轮扫描暂未发现目标信道，继续等待…" : nil
+                )
+
+                let signalAdvantage: Bool = {
+                    if self.forceImmediateFromWait { return true }
+                    guard let tRSSI = targetRSSI, let cRSSI = currentRSSI, cRSSI < 0 else { return false }
+                    return tRSSI >= cRSSI
+                }()
+
+                if signalAdvantage, let matched = latestTargetCandidate, matched.supports(security: snap.security) {
+                    self.forceImmediateFromWait = false
+                    attemptsUsed += 1
+                    let intent = SwitchIntent(
+                        sourceSnapshot: snap,
+                        targetBSSID: matched.bssid,
+                        targetChannel: matched.channel,
+                        targetBand: matched.band
+                    )
+                    let previousCount = self.candidates.count
+                    let result = await self.switchCoordinator.executeSwitch(intent: intent, password: secret)
+                    self.logSwitchResultIfPresent(result)
+                    await self.refreshAfterSwitch(previousCandidateCount: previousCount)
+
+                    if result?.isSuccess == true || attemptsUsed >= totalAttempts {
+                        return
+                    }
+                    // 若未命中且仍有剩余次数和时间，稍作间隔再观察下一次占优时机
+                    try? await Task.sleep(for: .seconds(2))
+                    continue
+                }
+
+                try? await Task.sleep(for: .milliseconds(2500))
+            }
+        }
+    }
+
+    private func logSwitchResultIfPresent(_ result: SwitchResult?) {
+        guard let result else { return }
+        fileLogger.log(
+            category: "switch",
+            event: result.isSuccess ? "succeeded" : "finished",
+            details: [
+                "target_bssid": BSSIDFormatter.fullDisplay(result.targetBSSID),
+                "actual_bssid": result.finalSnapshot?.bssid.map(BSSIDFormatter.fullDisplay) ?? "-",
+                "actual_channel": result.finalSnapshot?.channel.map(String.init) ?? "-",
+                "disassoc": String(result.didDisassociate),
+                "assoc": String(result.didIssueAssociate),
+                "hits": String(result.consecutiveHits),
+                "reason": String(describing: result.endReason),
+                "err_code": result.associateError.map { String($0.code) } ?? "0"
+            ]
+        )
+    }
+
+    private func refreshAfterSwitch(previousCandidateCount: Int) async {
+        // 切换结束后做一次只读刷新以更新界面显示（绝不自动重连）
+        await refresh(includeScan: true)
+        // 刚完成关联时网卡可能尚未扫全其他信道；若此前有多个候选但本次仅扫到 0~1 条，稍后再补扫一次
+        if previousCandidateCount > 1, candidates.count <= 1, !switchCoordinator.isBusy {
+            try? await Task.sleep(for: .milliseconds(1500))
+            if !switchCoordinator.isBusy {
+                await refresh(includeScan: true)
             }
         }
     }
@@ -550,6 +773,7 @@ public final class AppViewModel: ObservableObject {
     /// 退出应用
     public func quitApplication() {
         stopHealthMonitoringLoop()
+        cancelPendingSignalWait()
         connectionObserver?.stop()
         NSApp.terminate(nil)
     }

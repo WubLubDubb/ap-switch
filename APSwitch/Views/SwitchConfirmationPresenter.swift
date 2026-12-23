@@ -1,14 +1,23 @@
 import AppKit
 import Foundation
 
+/// 用户的切换触发模式
+public enum SwitchTriggerMode: Sendable, Equatable {
+    /// 立即执行单次切换
+    case immediate
+    /// 在限时窗口内等待目标信号 >= 当前信号时自动触发切换
+    case waitForBetterSignal
+}
+
 /// 确认弹窗的返回结果（密码仅在调用栈中短暂使用）
 public struct SwitchConfirmationResult {
     public let password: String
     public let shouldRememberInKeychain: Bool
+    public let triggerMode: SwitchTriggerMode
 }
 
 /// 使用原生 AppKit 模态弹窗收集切换确认与当前 Wi-Fi 密码
-/// 特点：自动激活窗口并将键盘焦点定位到安全密码输入框；支持可选的独立钥匙串记忆（默认关闭）；关闭后立即清空控件内容
+/// 特点：自动激活窗口并将键盘焦点定位到安全密码输入框；支持可选的独立钥匙串记忆（默认关闭）；支持立即切换或等待信号占优；关闭后立即清空控件内容
 @MainActor
 public final class SwitchConfirmationPresenter {
     public init() {}
@@ -18,7 +27,9 @@ public final class SwitchConfirmationPresenter {
         source: ConnectionSnapshot,
         target: AccessPointCandidate,
         prefilledPassword: String?,
-        hadSavedPassword: Bool
+        hadSavedPassword: Bool,
+        waitTimeoutSeconds: Int,
+        waitMaxAttempts: Int
     ) -> SwitchConfirmationResult? {
         let sourceBSSID = source.bssid ?? "未知"
         let sourceFull = BSSIDFormatter.fullDisplay(sourceBSSID)
@@ -26,6 +37,7 @@ public final class SwitchConfirmationPresenter {
 
         let sourceChannelText = source.channel.map { "信道 \($0)" } ?? "信道未知"
         let targetChannelText = target.channel.map { "信道 \($0)" } ?? "信道未知"
+        let sourceRSSIText = source.rssi.map { "\($0) dBm" } ?? "- dBm"
         let networkName = source.ssidDisplayName ?? target.ssidDisplayName
 
         let alert = NSAlert()
@@ -33,18 +45,18 @@ public final class SwitchConfirmationPresenter {
         alert.messageText = "切换接入点"
         alert.informativeText = """
         网络：\(networkName)（\(source.security.displayName)）
-        当前：\(sourceFull)（\(sourceChannelText)）
+        当前：\(sourceFull)（\(sourceChannelText)，\(sourceRSSIText)）
         目标：\(targetFull)（\(targetChannelText)，\(target.rssi) dBm）
 
-        切换会先断开当前连接，将短暂影响会议、SSH 或 VPN；若失败可能需要从 macOS Wi-Fi 菜单手动连回原网络。
+        切换会先断开当前连接，将短暂影响会议、SSH 或 VPN。若选择「等待信号占优」，将在 \(waitTimeoutSeconds) 秒内监测到目标信号 ≥ 当前信号时自动切换（最多尝试 \(waitMaxAttempts) 次），可随时取消。
         """
 
         // 组合密码输入框 + 可选钥匙串记忆复选框（默认关闭）
         let containerHeight: CGFloat = hadSavedPassword ? 72 : 54
-        let container = NSView(frame: NSRect(x: 0, y: 0, width: 350, height: containerHeight))
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: containerHeight))
 
         let passwordField = NSSecureTextField(
-            frame: NSRect(x: 0, y: containerHeight - 26, width: 350, height: 26)
+            frame: NSRect(x: 0, y: containerHeight - 26, width: 360, height: 26)
         )
         passwordField.placeholderString = "请输入当前 Wi-Fi 密码"
         passwordField.bezelStyle = .roundedBezel
@@ -54,10 +66,10 @@ public final class SwitchConfirmationPresenter {
         container.addSubview(passwordField)
 
         if hadSavedPassword {
-            let hintLabel = NSTextField(labelWithString: "已从 APSwitch 钥匙串自动填充（仍需点击“确认切换”才会使用）")
+            let hintLabel = NSTextField(labelWithString: "已从 APSwitch 钥匙串自动填充（仍需点击确认才会使用）")
             hintLabel.font = NSFont.systemFont(ofSize: 11)
             hintLabel.textColor = .secondaryLabelColor
-            hintLabel.frame = NSRect(x: 0, y: 24, width: 350, height: 16)
+            hintLabel.frame = NSRect(x: 0, y: 24, width: 360, height: 16)
             container.addSubview(hintLabel)
         }
 
@@ -69,11 +81,12 @@ public final class SwitchConfirmationPresenter {
         rememberCheckbox.font = NSFont.systemFont(ofSize: 12)
         // 默认关闭；若此前已主动保存，则保持勾选，取消勾选并在确认时自动删除
         rememberCheckbox.state = hadSavedPassword ? .on : .off
-        rememberCheckbox.frame = NSRect(x: 0, y: 0, width: 350, height: 20)
+        rememberCheckbox.frame = NSRect(x: 0, y: 0, width: 360, height: 20)
         container.addSubview(rememberCheckbox)
 
         alert.accessoryView = container
-        alert.addButton(withTitle: "确认切换")
+        alert.addButton(withTitle: "立即切换")
+        alert.addButton(withTitle: "等待信号占优")
         alert.addButton(withTitle: "取消")
         alert.window.initialFirstResponder = passwordField
 
@@ -85,12 +98,22 @@ public final class SwitchConfirmationPresenter {
         // 弹窗关闭后立即清空控件内的敏感字符串
         passwordField.stringValue = ""
 
-        guard response == .alertFirstButtonReturn, !password.isEmpty else {
+        guard !password.isEmpty else { return nil }
+        switch response {
+        case .alertFirstButtonReturn:
+            return SwitchConfirmationResult(
+                password: password,
+                shouldRememberInKeychain: shouldRemember,
+                triggerMode: .immediate
+            )
+        case .alertSecondButtonReturn:
+            return SwitchConfirmationResult(
+                password: password,
+                shouldRememberInKeychain: shouldRemember,
+                triggerMode: .waitForBetterSignal
+            )
+        default:
             return nil
         }
-        return SwitchConfirmationResult(
-            password: password,
-            shouldRememberInKeychain: shouldRemember
-        )
     }
 }
