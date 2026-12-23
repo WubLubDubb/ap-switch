@@ -200,7 +200,7 @@ struct MenuPanelView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("网络异常监控")
                             .font(.system(size: 12.5, weight: .medium))
-                        Text("每 8 秒只读检测网关延迟、DNS 与公网连通性，异常时菜单栏图标变红（绝不自动切网）。")
+                        Text("每 8 秒只读检测网关延迟、DNS 与公网连通性，连续 5 次异常时菜单栏图标变红（避免偶发波动打扰，绝不自动切网）。")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -541,19 +541,44 @@ struct MenuPanelView: View {
 
     private var networkHealthBanner: some View {
         let health = viewModel.healthSnapshot
+        let failures = viewModel.consecutiveHealthFailures
+        let threshold = viewModel.healthAlertThreshold
+        let isSustainedAlert = (health.status == .abnormal && failures >= threshold)
+        let isTransientFluctuation = (health.status == .abnormal && failures > 0 && failures < threshold)
+
         let tint: Color = switch health.status {
         case .healthy: .green
-        case .abnormal: .red
+        case .abnormal: isSustainedAlert ? .red : .orange
         case .unknown: .secondary
+        }
+
+        let displayText: String = {
+            if isTransientFluctuation {
+                let reason = health.alerts.map(\.displayName).joined(separator: "、")
+                return "偶发波动（\(failures)/\(threshold)）：\(reason)"
+            }
+            if isSustainedAlert {
+                let reason = health.alerts.map(\.displayName).joined(separator: "、")
+                return "持续异常（连续 \(failures) 次）：\(reason)"
+            }
+            return health.summaryText
+        }()
+
+        let backgroundFill: Color = if isSustainedAlert {
+            Color.red.opacity(0.11)
+        } else if isTransientFluctuation {
+            Color.orange.opacity(0.1)
+        } else {
+            Color.primary.opacity(0.035)
         }
 
         return HStack(spacing: 7) {
             Circle()
                 .fill(tint)
                 .frame(width: 7, height: 7)
-            Text(health.summaryText)
-                .font(.system(size: 11.5, weight: health.status == .abnormal ? .semibold : .regular))
-                .foregroundStyle(health.status == .abnormal ? .red : .secondary)
+            Text(displayText)
+                .font(.system(size: 11.5, weight: isSustainedAlert ? .semibold : .regular))
+                .foregroundStyle(isSustainedAlert ? .red : (isTransientFluctuation ? .orange : .secondary))
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
@@ -561,10 +586,7 @@ struct MenuPanelView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            (health.status == .abnormal ? Color.red.opacity(0.11) : Color.primary.opacity(0.035)),
-            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-        )
+        .background(backgroundFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
     // MARK: - 限时等待信号占优横幅

@@ -32,6 +32,9 @@ public final class AppViewModel: ObservableObject {
     @Published public private(set) var authorizationState: LocationAuthorizationState
     @Published public private(set) var hasSavedPasswordForCurrentNetwork: Bool = false
     @Published public private(set) var healthSnapshot: NetworkHealthSnapshot = .unknown
+    /// 连续检测到网络异常的次数；达到阈值（5 次）后才将顶部菜单栏图标标红，避免偶发波动打扰
+    @Published public private(set) var consecutiveHealthFailures: Int = 0
+    public let healthAlertThreshold: Int = 5
     @Published public private(set) var pendingSignalWait: PendingSignalWaitState?
 
     /// 等待信号占优的限时秒数（默认 45 秒，可在设置页调整）
@@ -54,6 +57,7 @@ public final class AppViewModel: ObservableObject {
             } else {
                 stopHealthMonitoringLoop()
                 healthSnapshot = .unknown
+                consecutiveHealthFailures = 0
             }
         }
     }
@@ -186,10 +190,10 @@ public final class AppViewModel: ObservableObject {
         }
     }
 
-    /// 菜单栏图标是否应以红色警示（当开启异常监控且检测到网络异常时变红）
+    /// 菜单栏图标是否应以红色警示（连续 5 次探测均异常时才变红，避免单次波动打扰注意力）
     public var isMenuBarAlertRed: Bool {
         guard !switchCoordinator.isBusy else { return false }
-        return isHealthMonitoringEnabled && healthSnapshot.status == .abnormal
+        return isHealthMonitoringEnabled && consecutiveHealthFailures >= healthAlertThreshold
     }
 
     /// 按规范排序的展示列表：当前连接置顶，其余按 RSSI 降序排列（相同时按完整 BSSID 升序）
@@ -368,6 +372,7 @@ public final class AppViewModel: ObservableObject {
               snap.readability != .noInterface,
               let interfaceName = snap.interfaceName else {
             healthSnapshot = .unknown
+            consecutiveHealthFailures = 0
             return
         }
 
@@ -375,6 +380,11 @@ public final class AppViewModel: ObservableObject {
         guard isHealthMonitoringEnabled, !switchCoordinator.isBusy else { return }
         let previousStatus = healthSnapshot.status
         healthSnapshot = result
+        if result.status == .abnormal {
+            consecutiveHealthFailures += 1
+        } else {
+            consecutiveHealthFailures = 0
+        }
         recordHealthIfNeeded(previousStatus: previousStatus, latest: result, snapshot: snap)
     }
 
