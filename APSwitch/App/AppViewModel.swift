@@ -31,6 +31,7 @@ public final class AppViewModel: ObservableObject {
 
     public let locationAccess: LocationAccess
     public let switchCoordinator: SwitchCoordinator
+    public let launchAtLoginManager: LaunchAtLoginManager
 
     private let wifiService: WiFiService
     private let confirmationPresenter: SwitchConfirmationPresenter
@@ -49,6 +50,7 @@ public final class AppViewModel: ObservableObject {
         confirmationPresenter: SwitchConfirmationPresenter = SwitchConfirmationPresenter(),
         passwordStore: WiFiPasswordStoring = KeychainPasswordStore(),
         healthProbe: NetworkHealthProbing = NativeNetworkHealthProbe(),
+        launchAtLoginManager: LaunchAtLoginManager = LaunchAtLoginManager(),
         clock: SwitchClock = SystemSwitchClock()
     ) {
         self.wifiService = wifiService
@@ -56,6 +58,7 @@ public final class AppViewModel: ObservableObject {
         self.confirmationPresenter = confirmationPresenter
         self.passwordStore = passwordStore
         self.healthProbe = healthProbe
+        self.launchAtLoginManager = launchAtLoginManager
         self.authorizationState = locationAccess.authorizationState
 
         self.switchCoordinator = SwitchCoordinator(
@@ -205,6 +208,7 @@ public final class AppViewModel: ObservableObject {
     /// 面板打开时调用：立即呈现已有缓存，并在后台异步刷新最新状态和同名 AP 列表
     public func handlePanelAppear() {
         locationAccess.refreshStatus()
+        launchAtLoginManager.refreshStatus()
         if !switchCoordinator.isBusy {
             Task { @MainActor in
                 await refresh(includeScan: true)

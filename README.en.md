@@ -50,7 +50,7 @@ cp -R /tmp/APSwitch-DerivedData/Build/Products/Release/APSwitch.app /Application
 open /Applications/APSwitch.app
 ```
 
-To launch at login, add `/Applications/APSwitch.app` under **System Settings → General → Login Items & Extensions → Open at Login**.
+To launch at login, open **Settings** in the bottom-left corner of the APSwitch panel and toggle **Launch at Login** (uses native `SMAppService`, synced with **System Settings → Login Items & Extensions**).
 
 ### Signing & Build Configuration
 

@@ -3,6 +3,13 @@ import SwiftUI
 /// 原生 macOS 菜单栏主面板
 struct MenuPanelView: View {
     @ObservedObject var viewModel: AppViewModel
+    @ObservedObject private var launchAtLogin: LaunchAtLoginManager
+    @State private var isShowingSettings = false
+
+    init(viewModel: AppViewModel) {
+        self.viewModel = viewModel
+        self._launchAtLogin = ObservedObject(wrappedValue: viewModel.launchAtLoginManager)
+    }
 
     private static let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -11,6 +18,21 @@ struct MenuPanelView: View {
     }()
 
     var body: some View {
+        Group {
+            if isShowingSettings {
+                settingsPageView
+            } else {
+                mainPageView
+            }
+        }
+        .padding(14)
+        .frame(width: 400)
+        .onAppear {
+            viewModel.handlePanelAppear()
+        }
+    }
+
+    private var mainPageView: some View {
         VStack(alignment: .leading, spacing: 12) {
             headerSection
             currentConnectionCard
@@ -44,10 +66,146 @@ struct MenuPanelView: View {
             Divider()
             footerSection
         }
-        .padding(14)
-        .frame(width: 400)
-        .onAppear {
-            viewModel.handlePanelAppear()
+    }
+
+    // MARK: - 面板内轻量设置子视图
+
+    private var settingsPageView: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Button {
+                    isShowingSettings = false
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 11.5, weight: .semibold))
+                        Text("返回")
+                            .font(.system(size: 12.5, weight: .medium))
+                    }
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.accentColor)
+
+                Spacer()
+
+                Text("偏好设置")
+                    .font(.system(size: 13.5, weight: .semibold))
+
+                Spacer()
+
+                // 右侧占位保持标题居中
+                Text("返回")
+                    .font(.system(size: 12.5))
+                    .hidden()
+            }
+
+            Divider()
+
+            // 1. 开机自启
+            VStack(alignment: .leading, spacing: 6) {
+                Toggle(isOn: Binding(
+                    get: { launchAtLogin.isEnabled },
+                    set: { launchAtLogin.setEnabled($0) }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("开机自动启动")
+                            .font(.system(size: 12.5, weight: .medium))
+                        Text("登录 macOS 时自动常驻菜单栏，使用系统原生登录项。")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .toggleStyle(.switch)
+                .controlSize(.small)
+
+                if !launchAtLogin.isInstalledInApplications {
+                    Text("提示：当前未在 /Applications 目录运行，建议安装到应用程序目录后再开启开机自启。")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if let msg = launchAtLogin.statusMessage {
+                    HStack(spacing: 8) {
+                        Text(msg)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if launchAtLogin.requiresSystemApproval {
+                            Button("打开登录项设置") {
+                                launchAtLogin.openSystemLoginItemsSettings()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+                        }
+                    }
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            // 2. 网络异常监控
+            VStack(alignment: .leading, spacing: 4) {
+                Toggle(isOn: $viewModel.isHealthMonitoringEnabled) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("网络异常监控")
+                            .font(.system(size: 12.5, weight: .medium))
+                        Text("每 8 秒只读检测网关延迟、DNS 与公网连通性，异常时菜单栏图标变红（绝不自动切网）。")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .toggleStyle(.switch)
+                .controlSize(.small)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            // 3. 钥匙串凭据管理
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("已保存的 Wi-Fi 密码")
+                            .font(.system(size: 12.5, weight: .medium))
+                        Text(viewModel.hasSavedPasswordForCurrentNetwork
+                             ? "当前网络密码已保存在 APSwitch 独立钥匙串中。"
+                             : "当前网络未在 APSwitch 钥匙串中保存密码。")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if viewModel.hasSavedPasswordForCurrentNetwork {
+                        Button("忘记密码") {
+                            viewModel.forgetSavedPasswordForCurrentNetwork()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .tint(.orange)
+                    }
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            Divider()
+
+            HStack {
+                Text("APSwitch \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0")")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+                Spacer()
+                Button("退出") {
+                    viewModel.quitApplication()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+                .keyboardShortcut("q", modifiers: .command)
+            }
         }
     }
 
@@ -482,25 +640,21 @@ struct MenuPanelView: View {
 
     private var footerSection: some View {
         HStack(spacing: 12) {
-            Toggle(isOn: $viewModel.isHealthMonitoringEnabled) {
-                Text("异常监控")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.secondary)
+            Button {
+                launchAtLogin.refreshStatus()
+                isShowingSettings = true
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 11.5))
+                    Text("设置")
+                        .font(.system(size: 12, weight: .medium))
+                }
             }
-            .toggleStyle(.checkbox)
-            .help("开启后每 8 秒只读检测网关、DNS 与公网连通性，异常时菜单栏图标变红（绝不自动切网）")
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
 
             Spacer()
-
-            if viewModel.hasSavedPasswordForCurrentNetwork {
-                Button("忘记密码") {
-                    viewModel.forgetSavedPasswordForCurrentNetwork()
-                }
-                .buttonStyle(.plain)
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(.orange)
-                .help("从 APSwitch 钥匙串中删除当前网络的已保存密码")
-            }
 
             Button("退出") {
                 viewModel.quitApplication()

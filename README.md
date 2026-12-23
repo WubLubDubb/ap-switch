@@ -50,7 +50,7 @@ cp -R /tmp/APSwitch-DerivedData/Build/Products/Release/APSwitch.app /Application
 open /Applications/APSwitch.app
 ```
 
-如需开机自动常驻菜单栏，可在「系统设置 → 通用 → 登录项与扩展 → 登录时打开」中添加 `/Applications/APSwitch.app`。
+如需开机自动常驻菜单栏，打开 APSwitch 面板左下角 **设置**，直接开启 **开机自动启动**（基于系统原生 `SMAppService`，与「系统设置 → 登录项与扩展」同步）。
 
 ### 签名与工程配置说明
 
