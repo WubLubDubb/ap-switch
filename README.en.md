@@ -89,10 +89,15 @@ macOS requires Location Services permission for CoreWLAN to expose SSID and BSSI
 - If the target disappears after disassociation, scanning fails, or the Mac remains offline after the 15-second verification window, APSwitch reports the actual state and provides **Open Wi-Fi Settings** and **Re-check** buttons.
 - Reconnect manually via the macOS Wi-Fi menu if needed; APSwitch never silently issues a second association attempt.
 
-## Uninstall
+## Uninstall (Clean & Transparent Footprint)
 
-1. Click **Quit** in the bottom-right corner of the APSwitch panel.
-2. Delete `/Applications/APSwitch.app`. No system network settings need to be rolled back.
+APSwitch keeps all local data strictly within well-defined locations:
+- App bundle: `/Applications/APSwitch.app`
+- 7-day rolling diagnostic logs: `~/Library/Logs/APSwitch/` (`apswitch-YYYY-MM-DD.jsonl`, recording only anomalies, roaming events, and switch outcomes — never passwords; files older than 7 days are automatically pruned)
+- App-private Keychain entries (only if you opted in): `local.apswitch.APSwitch.wifi-password`
+- Login item (only if enabled): native `SMAppService`
+
+**One-click clean uninstall**: Open **Settings → Clean Data & Uninstall…** in the panel. After confirmation, APSwitch unregisters Launch at Login, deletes all app-private Keychain passwords, removes `~/Library/Logs/APSwitch`, clears preferences, moves the app bundle to Trash, and quits. No system network settings need to be rolled back.
 
 ## Known Limitations
 

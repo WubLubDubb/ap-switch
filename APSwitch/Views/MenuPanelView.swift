@@ -191,13 +191,55 @@ struct MenuPanelView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
+            // 4. 7 天滚动排查日志
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("诊断日志（自动保留 7 天）")
+                            .font(.system(size: 12.5, weight: .medium))
+                        Text("~/Library/Logs/APSwitch（仅记录异常、漫游与切换结果，不含密码）")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                }
+
+                HStack(spacing: 8) {
+                    Button("打开日志目录") {
+                        viewModel.openLogDirectory()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+
+                    Button("清空日志") {
+                        viewModel.clearAllLogs()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
             Divider()
 
             HStack {
-                Text("APSwitch \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0")")
+                Button("彻底清理并卸载…") {
+                    viewModel.confirmAndCleanUninstall()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(.red)
+                .help("清除开机自启、钥匙串密码、日志与偏好设置，并将应用移入废纸篓")
+
+                Spacer()
+
+                Text("v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0")")
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
-                Spacer()
+
                 Button("退出") {
                     viewModel.quitApplication()
                 }

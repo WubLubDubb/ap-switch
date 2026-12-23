@@ -68,4 +68,33 @@ final class BSSIDFormattingTests: XCTestCase {
         XCTAssertEqual(highLatency.status, .abnormal)
         XCTAssertEqual(highLatency.alerts, [.gatewayHighLatency])
     }
+
+    func testRollingFileLoggerPrunesFilesOlderThanSevenDaysAndRemovesDirectory() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("apswitch-log-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let oldFile = tempDir.appendingPathComponent("apswitch-2026-12-10.jsonl")
+        let boundaryKeepFile = tempDir.appendingPathComponent("apswitch-2026-12-17.jsonl")
+        let todayFile = tempDir.appendingPathComponent("apswitch-2026-12-23.jsonl")
+        try Data("old\n".utf8).write(to: oldFile)
+        try Data("keep\n".utf8).write(to: boundaryKeepFile)
+        try Data("today\n".utf8).write(to: todayFile)
+
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        let referenceDate = try XCTUnwrap(formatter.date(from: "2026-12-23"))
+
+        let logger = RollingFileLogger(logDirectory: tempDir, retentionDays: 7)
+        logger.pruneExpiredLogsSync(referenceDate: referenceDate)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: oldFile.path), "超过 7 天的旧日志应被自动删除")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: boundaryKeepFile.path), "第 7 天内的日志应保留")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: todayFile.path), "当天日志应保留")
+
+        logger.removeLogDirectoryCompletely()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: tempDir.path), "彻底卸载时应删除整个日志目录")
+    }
 }

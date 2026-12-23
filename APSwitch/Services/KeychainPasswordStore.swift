@@ -14,6 +14,8 @@ public protocol WiFiPasswordStoring: Sendable {
     func savePassword(_ password: String, ssidData: Data, security: WiFiSecurityKind) -> Bool
     @discardableResult
     func deletePassword(ssidData: Data, security: WiFiSecurityKind) -> Bool
+    @discardableResult
+    func deleteAllPasswords() -> Bool
 }
 
 public struct KeychainPasswordStore: WiFiPasswordStoring {
@@ -101,6 +103,17 @@ public struct KeychainPasswordStore: WiFiPasswordStoring {
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: Self.accountKey(ssidData: ssidData, security: security)
+        ]
+        let status = SecItemDelete(query as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
+    }
+
+    /// 删除 APSwitch 专属钥匙串服务下的全部密码条目（用于彻底清理卸载）
+    @discardableResult
+    public func deleteAllPasswords() -> Bool {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service
         ]
         let status = SecItemDelete(query as CFDictionary)
         return status == errSecSuccess || status == errSecItemNotFound

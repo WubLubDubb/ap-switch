@@ -32,6 +32,7 @@ public final class AppViewModel: ObservableObject {
     public let locationAccess: LocationAccess
     public let switchCoordinator: SwitchCoordinator
     public let launchAtLoginManager: LaunchAtLoginManager
+    public let fileLogger: RollingFileLogger
 
     private let wifiService: WiFiService
     private let confirmationPresenter: SwitchConfirmationPresenter
@@ -51,6 +52,7 @@ public final class AppViewModel: ObservableObject {
         passwordStore: WiFiPasswordStoring = KeychainPasswordStore(),
         healthProbe: NetworkHealthProbing = NativeNetworkHealthProbe(),
         launchAtLoginManager: LaunchAtLoginManager = LaunchAtLoginManager(),
+        fileLogger: RollingFileLogger = RollingFileLogger(),
         clock: SwitchClock = SystemSwitchClock()
     ) {
         self.wifiService = wifiService
@@ -59,6 +61,7 @@ public final class AppViewModel: ObservableObject {
         self.passwordStore = passwordStore
         self.healthProbe = healthProbe
         self.launchAtLoginManager = launchAtLoginManager
+        self.fileLogger = fileLogger
         self.authorizationState = locationAccess.authorizationState
 
         self.switchCoordinator = SwitchCoordinator(
@@ -233,9 +236,11 @@ public final class AppViewModel: ObservableObject {
         let snapshot = await wifiService.readCurrentSnapshot(authorization: auth)
         guard myGeneration == refreshGeneration else { return }
 
+        let previousSnapshot = currentSnapshot
         currentSnapshot = snapshot
         lastUpdatedAt = snapshot.timestamp
         syncSavedPasswordFlag(for: snapshot)
+        recordRoamIfNeeded(from: previousSnapshot, to: snapshot)
 
         guard snapshot.isFullyReadableConnected, let ssidData = snapshot.ssidData else {
             candidates = []
@@ -306,7 +311,116 @@ public final class AppViewModel: ObservableObject {
 
         let result = await healthProbe.probe(interfaceName: interfaceName)
         guard isHealthMonitoringEnabled, !switchCoordinator.isBusy else { return }
+        let previousStatus = healthSnapshot.status
         healthSnapshot = result
+        recordHealthIfNeeded(previousStatus: previousStatus, latest: result, snapshot: snap)
+    }
+
+    private func recordRoamIfNeeded(from old: ConnectionSnapshot?, to new: ConnectionSnapshot) {
+        guard let old, old.isFullyReadableConnected, new.isFullyReadableConnected else { return }
+        guard old.bssid != new.bssid || old.channel != new.channel else { return }
+        fileLogger.log(
+            category: "roam",
+            event: "ap_changed",
+            details: [
+                "from_bssid": old.bssid.map(BSSIDFormatter.fullDisplay) ?? "-",
+                "from_channel": old.channel.map(String.init) ?? "-",
+                "to_bssid": new.bssid.map(BSSIDFormatter.fullDisplay) ?? "-",
+                "to_channel": new.channel.map(String.init) ?? "-",
+                "rssi": new.rssi.map(String.init) ?? "-"
+            ]
+        )
+    }
+
+    private func recordHealthIfNeeded(
+        previousStatus: NetworkHealthStatus,
+        latest: NetworkHealthSnapshot,
+        snapshot: ConnectionSnapshot
+    ) {
+        // 仅在出现异常或从异常恢复正常时落盘，保持日志精简高价值
+        guard latest.status == .abnormal || (previousStatus == .abnormal && latest.status == .healthy) else {
+            return
+        }
+        var details: [String: String] = [
+            "status": latest.status.rawValue,
+            "bssid": snapshot.bssid.map(BSSIDFormatter.fullDisplay) ?? "-",
+            "channel": snapshot.channel.map(String.init) ?? "-",
+            "rssi": snapshot.rssi.map(String.init) ?? "-",
+            "gateway_ms": latest.gatewayLatencyMs.map { String(format: "%.1f", $0) } ?? "-",
+            "apple": latest.appleStatusCode.map(String.init) ?? "-",
+            "baidu": latest.baiduStatusCode.map(String.init) ?? "-"
+        ]
+        if !latest.alerts.isEmpty {
+            details["alerts"] = latest.alerts.map(\.rawValue).joined(separator: ",")
+        }
+        fileLogger.log(
+            category: "health",
+            event: latest.status == .abnormal ? "alert" : "recovered",
+            details: details
+        )
+    }
+
+    /// 打开 7 天滚动日志目录
+    public func openLogDirectory() {
+        fileLogger.openInFinder()
+    }
+
+    /// 清空全部本地诊断日志
+    public func clearAllLogs() {
+        fileLogger.clearAllLogs()
+    }
+
+    /// 二次确认后一键彻底清理所有本机痕迹（开机自启、钥匙串密码、日志目录、偏好设置，并将应用本体移入废纸篓后退出）
+    public func confirmAndCleanUninstall() {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "清理所有数据并卸载 APSwitch？"
+        alert.informativeText = """
+        此操作将彻底清除 APSwitch 在本机留下的全部数据，不会修改你的系统 Wi-Fi、VPN 或代理配置：
+
+        1. 关闭开机自动启动登录项
+        2. 删除 APSwitch 专属钥匙串中保存的所有 Wi-Fi 密码
+        3. 删除日志目录 ~/Library/Logs/APSwitch
+        4. 清除应用偏好设置
+        5. 将应用本体移至废纸篓并立即退出
+        """
+        alert.addButton(withTitle: "彻底清理并卸载")
+        alert.addButton(withTitle: "取消")
+        if let destructive = alert.buttons.first {
+            destructive.hasDestructiveAction = true
+        }
+
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        stopHealthMonitoringLoop()
+        connectionObserver?.stop()
+
+        // 1. 取消开机自启
+        if launchAtLoginManager.isEnabled {
+            launchAtLoginManager.setEnabled(false)
+        }
+        // 2. 清空全部专属钥匙串条目
+        passwordStore.deleteAllPasswords()
+        hasSavedPasswordForCurrentNetwork = false
+        // 3. 彻底删除整个日志目录
+        fileLogger.removeLogDirectoryCompletely()
+        // 4. 清除应用偏好设置域
+        if let bundleID = Bundle.main.bundleIdentifier {
+            UserDefaults.standard.removePersistentDomain(forName: bundleID)
+            UserDefaults.standard.synchronize()
+        }
+        // 5. 若位于 /Applications 或 ~/Applications，将应用本体移至废纸篓后退出
+        let bundleURL = Bundle.main.bundleURL.standardizedFileURL
+        if launchAtLoginManager.isInstalledInApplications {
+            NSWorkspace.shared.recycle([bundleURL]) { _, _ in
+                DispatchQueue.main.async {
+                    NSApp.terminate(nil)
+                }
+            }
+        } else {
+            NSApp.terminate(nil)
+        }
     }
 
     /// 关闭上次切换结果横幅
@@ -404,7 +518,23 @@ public final class AppViewModel: ObservableObject {
         // 关闭面板不取消请求：任务绑定在 AppViewModel / SwitchCoordinator 生命周期内
         Task { @MainActor [weak self] in
             guard let self else { return }
-            _ = await self.switchCoordinator.executeSwitch(intent: intent, password: password)
+            let result = await self.switchCoordinator.executeSwitch(intent: intent, password: password)
+            if let result {
+                self.fileLogger.log(
+                    category: "switch",
+                    event: result.isSuccess ? "succeeded" : "finished",
+                    details: [
+                        "target_bssid": BSSIDFormatter.fullDisplay(result.targetBSSID),
+                        "actual_bssid": result.finalSnapshot?.bssid.map(BSSIDFormatter.fullDisplay) ?? "-",
+                        "actual_channel": result.finalSnapshot?.channel.map(String.init) ?? "-",
+                        "disassoc": String(result.didDisassociate),
+                        "assoc": String(result.didIssueAssociate),
+                        "hits": String(result.consecutiveHits),
+                        "reason": String(describing: result.endReason),
+                        "err_code": result.associateError.map { String($0.code) } ?? "0"
+                    ]
+                )
+            }
             // 切换结束后做一次只读刷新以更新界面显示（绝不自动重连）
             await self.refresh(includeScan: true)
             // 刚完成关联时网卡可能尚未扫全其他信道；若此前有多个候选但本次仅扫到 0~1 条，稍后再补扫一次
