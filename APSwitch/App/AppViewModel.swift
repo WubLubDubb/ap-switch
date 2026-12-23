@@ -119,21 +119,19 @@ public final class AppViewModel: ObservableObject {
 
     // MARK: - 菜单栏展示计算属性
 
-    /// 菜单栏图标名称
+    /// 菜单栏图标名称（使用信号塔/基站图标，避免与系统自带 Wi-Fi 扇形图标冲突）
     public var menuBarSymbolName: String {
         if switchCoordinator.isBusy {
             return "arrow.triangle.2.circlepath"
         }
         guard let snapshot = currentSnapshot else {
-            return "wifi"
+            return "antenna.radiowaves.left.and.right"
         }
         switch snapshot.readability {
         case .connected:
-            return "wifi"
-        case .powerOff, .noInterface, .disconnected:
-            return "wifi.slash"
-        case .locationPermissionRequired, .identifierUnavailable:
-            return "wifi.exclamationmark"
+            return "antenna.radiowaves.left.and.right"
+        case .powerOff, .noInterface, .disconnected, .locationPermissionRequired, .identifierUnavailable:
+            return "antenna.radiowaves.left.and.right.slash"
         }
     }
 
@@ -141,15 +139,6 @@ public final class AppViewModel: ObservableObject {
     public var isMenuBarAlertRed: Bool {
         guard !switchCoordinator.isBusy else { return false }
         return isHealthMonitoringEnabled && healthSnapshot.status == .abnormal
-    }
-
-    /// 菜单栏右侧简短数字（当前信道）
-    public var menuBarChannelLabel: String? {
-        guard let snapshot = currentSnapshot, snapshot.isFullyReadableConnected,
-              let channel = snapshot.channel else {
-            return nil
-        }
-        return "\(channel)"
     }
 
     /// 按规范排序的展示列表：当前连接置顶，其余按 RSSI 降序排列（相同时按完整 BSSID 升序）
