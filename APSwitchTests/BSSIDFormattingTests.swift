@@ -33,4 +33,39 @@ final class BSSIDFormattingTests: XCTestCase {
         XCTAssertNotEqual(keyMixed, keyOther, "不同 SSID 必须隔离")
         XCTAssertFalse(keyMixed.contains("OfficeWiFi"), "账户键不应明文暴露 SSID")
     }
+
+    func testNetworkHealthEvaluationDetectsHealthyAndAbnormalStates() {
+        let healthy = NetworkHealthSnapshot.evaluate(
+            gatewayLatencyMs: 12.5,
+            hasGatewayIP: true,
+            dnsResolved: true,
+            appleStatusCode: 200,
+            baiduStatusCode: 200
+        )
+        XCTAssertEqual(healthy.status, .healthy)
+        XCTAssertTrue(healthy.alerts.isEmpty)
+
+        let abnormal = NetworkHealthSnapshot.evaluate(
+            gatewayLatencyMs: nil,
+            hasGatewayIP: true,
+            dnsResolved: false,
+            appleStatusCode: 0,
+            baiduStatusCode: 0
+        )
+        XCTAssertEqual(abnormal.status, .abnormal)
+        XCTAssertTrue(abnormal.alerts.contains(.gatewayUnreachable))
+        XCTAssertTrue(abnormal.alerts.contains(.wifiDNSFailed))
+        XCTAssertTrue(abnormal.alerts.contains(.appleProbeFailed))
+        XCTAssertTrue(abnormal.alerts.contains(.baiduProbeFailed))
+
+        let highLatency = NetworkHealthSnapshot.evaluate(
+            gatewayLatencyMs: 420.0,
+            hasGatewayIP: true,
+            dnsResolved: true,
+            appleStatusCode: 200,
+            baiduStatusCode: 200
+        )
+        XCTAssertEqual(highLatency.status, .abnormal)
+        XCTAssertEqual(highLatency.alerts, [.gatewayHighLatency])
+    }
 }

@@ -13,6 +13,17 @@ public final class AppViewModel: ObservableObject {
     @Published public var selectedCandidateBSSID: String?
     @Published public private(set) var authorizationState: LocationAuthorizationState
     @Published public private(set) var hasSavedPasswordForCurrentNetwork: Bool = false
+    @Published public private(set) var healthSnapshot: NetworkHealthSnapshot = .unknown
+    @Published public var isHealthMonitoringEnabled: Bool = true {
+        didSet {
+            if isHealthMonitoringEnabled {
+                startHealthMonitoringLoop()
+            } else {
+                stopHealthMonitoringLoop()
+                healthSnapshot = .unknown
+            }
+        }
+    }
 
     /// 暴露切换协调器的实时阶段与上次结果
     @Published public private(set) var switchPhase: SwitchPhase = .idle
@@ -24,7 +35,9 @@ public final class AppViewModel: ObservableObject {
     private let wifiService: WiFiService
     private let confirmationPresenter: SwitchConfirmationPresenter
     private let passwordStore: WiFiPasswordStoring
+    private let healthProbe: NetworkHealthProbing
     private var connectionObserver: ConnectionObserver?
+    private var healthMonitorTask: Task<Void, Never>?
     private var cancellables: Set<AnyCancellable> = []
 
     /// 刷新序号，防止耗时较长的旧扫描结果覆盖最新状态
@@ -35,12 +48,14 @@ public final class AppViewModel: ObservableObject {
         locationAccess: LocationAccess = LocationAccess(),
         confirmationPresenter: SwitchConfirmationPresenter = SwitchConfirmationPresenter(),
         passwordStore: WiFiPasswordStoring = KeychainPasswordStore(),
+        healthProbe: NetworkHealthProbing = NativeNetworkHealthProbe(),
         clock: SwitchClock = SystemSwitchClock()
     ) {
         self.wifiService = wifiService
         self.locationAccess = locationAccess
         self.confirmationPresenter = confirmationPresenter
         self.passwordStore = passwordStore
+        self.healthProbe = healthProbe
         self.authorizationState = locationAccess.authorizationState
 
         self.switchCoordinator = SwitchCoordinator(
@@ -53,6 +68,9 @@ public final class AppViewModel: ObservableObject {
 
         bindPublishers()
         setupObserver()
+        if isHealthMonitoringEnabled {
+            startHealthMonitoringLoop()
+        }
     }
 
     private func bindPublishers() {
@@ -117,6 +135,12 @@ public final class AppViewModel: ObservableObject {
         case .locationPermissionRequired, .identifierUnavailable:
             return "wifi.exclamationmark"
         }
+    }
+
+    /// 菜单栏图标是否应以红色警示（当开启异常监控且检测到网络异常时变红）
+    public var isMenuBarAlertRed: Bool {
+        guard !switchCoordinator.isBusy else { return false }
+        return isHealthMonitoringEnabled && healthSnapshot.status == .abnormal
     }
 
     /// 菜单栏右侧简短数字（当前信道）
@@ -238,6 +262,58 @@ public final class AppViewModel: ObservableObject {
                 scanErrorMessage = error.localizedDescription
             }
         }
+
+        if isHealthMonitoringEnabled, !switchCoordinator.isBusy {
+            await runSingleHealthCheck()
+        }
+    }
+
+    /// 启动后台定时网络健康探测（仅只读探测，发现异常仅标红菜单栏图标，绝不自动切换）
+    private func startHealthMonitoringLoop() {
+        healthMonitorTask?.cancel()
+        healthMonitorTask = Task { @MainActor [weak self] in
+            // 启动时先读取一次当前连接，确保拿到无线接口名
+            if let self, self.currentSnapshot == nil {
+                await self.refresh(includeScan: false)
+            }
+            while !Task.isCancelled {
+                guard let self else { break }
+                if self.isHealthMonitoringEnabled && !self.switchCoordinator.isBusy {
+                    await self.runSingleHealthCheck()
+                }
+                try? await Task.sleep(for: .seconds(8))
+            }
+        }
+    }
+
+    private func stopHealthMonitoringLoop() {
+        healthMonitorTask?.cancel()
+        healthMonitorTask = nil
+    }
+
+    /// 执行一次只读网络健康探测
+    public func runSingleHealthCheck() async {
+        guard isHealthMonitoringEnabled, !switchCoordinator.isBusy else { return }
+        // 若尚未读过连接快照，先补读一次
+        if currentSnapshot == nil {
+            let auth = locationAccess.authorizationState
+            let snap = await wifiService.readCurrentSnapshot(authorization: auth)
+            currentSnapshot = snap
+            lastUpdatedAt = snap.timestamp
+            syncSavedPasswordFlag(for: snap)
+        }
+        guard let snap = currentSnapshot,
+              snap.isPowerOn,
+              snap.readability != .disconnected,
+              snap.readability != .noInterface,
+              let interfaceName = snap.interfaceName else {
+            healthSnapshot = .unknown
+            return
+        }
+
+        let result = await healthProbe.probe(interfaceName: interfaceName)
+        guard isHealthMonitoringEnabled, !switchCoordinator.isBusy else { return }
+        healthSnapshot = result
     }
 
     /// 关闭上次切换结果横幅
@@ -350,6 +426,7 @@ public final class AppViewModel: ObservableObject {
 
     /// 退出应用
     public func quitApplication() {
+        stopHealthMonitoringLoop()
         connectionObserver?.stop()
         NSApp.terminate(nil)
     }

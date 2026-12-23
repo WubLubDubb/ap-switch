@@ -21,6 +21,8 @@
 		1000000C0000000000000001 /* AccessPointRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000C0000000000000001 /* AccessPointRowView.swift */; };
 		1000000D0000000000000001 /* SwitchConfirmationPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000D0000000000000001 /* SwitchConfirmationPresenter.swift */; };
 		1000000F0000000000000001 /* KeychainPasswordStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000F0000000000000001 /* KeychainPasswordStore.swift */; };
+		100000100000000000000001 /* NetworkHealthModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000100000000000000001 /* NetworkHealthModels.swift */; };
+		100000150000000000000001 /* NetworkHealthMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000150000000000000001 /* NetworkHealthMonitor.swift */; };
 		100000110000000000000001 /* MockClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000110000000000000001 /* MockClock.swift */; };
 		100000120000000000000001 /* MockWiFiService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000120000000000000001 /* MockWiFiService.swift */; };
 		100000130000000000000001 /* BSSIDFormattingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000130000000000000001 /* BSSIDFormattingTests.swift */; };
@@ -53,6 +55,8 @@
 		2000000D0000000000000001 /* SwitchConfirmationPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitchConfirmationPresenter.swift; sourceTree = "<group>"; };
 		2000000E0000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		2000000F0000000000000001 /* KeychainPasswordStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainPasswordStore.swift; sourceTree = "<group>"; };
+		200000100000000000000001 /* NetworkHealthModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkHealthModels.swift; sourceTree = "<group>"; };
+		200000150000000000000001 /* NetworkHealthMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkHealthMonitor.swift; sourceTree = "<group>"; };
 		200000110000000000000001 /* MockClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockClock.swift; sourceTree = "<group>"; };
 		200000120000000000000001 /* MockWiFiService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockWiFiService.swift; sourceTree = "<group>"; };
 		200000130000000000000001 /* BSSIDFormattingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BSSIDFormattingTests.swift; sourceTree = "<group>"; };
@@ -115,6 +119,7 @@
 			children = (
 				200000030000000000000001 /* WiFiModels.swift */,
 				200000040000000000000001 /* SwitchModels.swift */,
+				200000100000000000000001 /* NetworkHealthModels.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -128,6 +133,7 @@
 				200000080000000000000001 /* ConnectionObserver.swift */,
 				200000090000000000000001 /* SwitchClock.swift */,
 				2000000F0000000000000001 /* KeychainPasswordStore.swift */,
+				200000150000000000000001 /* NetworkHealthMonitor.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -271,6 +277,8 @@
 				1000000C0000000000000001 /* AccessPointRowView.swift in Sources */,
 				1000000D0000000000000001 /* SwitchConfirmationPresenter.swift in Sources */,
 				1000000F0000000000000001 /* KeychainPasswordStore.swift in Sources */,
+				100000100000000000000001 /* NetworkHealthModels.swift in Sources */,
+				100000150000000000000001 /* NetworkHealthMonitor.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

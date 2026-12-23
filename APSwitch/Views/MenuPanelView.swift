@@ -15,6 +15,14 @@ struct MenuPanelView: View {
             headerSection
             currentConnectionCard
 
+            if viewModel.isHealthMonitoringEnabled,
+               let snap = viewModel.currentSnapshot,
+               snap.isPowerOn,
+               snap.readability != .disconnected,
+               snap.readability != .noInterface {
+                networkHealthBanner
+            }
+
             if viewModel.switchPhase.isBusy {
                 switchProgressBanner
             } else if let result = viewModel.lastSwitchResult {
@@ -280,6 +288,36 @@ struct MenuPanelView: View {
         .background(tint.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
+    // MARK: - 网络健康监控状态条
+
+    private var networkHealthBanner: some View {
+        let health = viewModel.healthSnapshot
+        let tint: Color = switch health.status {
+        case .healthy: .green
+        case .abnormal: .red
+        case .unknown: .secondary
+        }
+
+        return HStack(spacing: 7) {
+            Circle()
+                .fill(tint)
+                .frame(width: 7, height: 7)
+            Text(health.summaryText)
+                .font(.system(size: 11.5, weight: health.status == .abnormal ? .semibold : .regular))
+                .foregroundStyle(health.status == .abnormal ? .red : .secondary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            (health.status == .abnormal ? Color.red.opacity(0.11) : Color.primary.opacity(0.035)),
+            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+        )
+    }
+
     // MARK: - 切换进度与结果提示
 
     private var switchProgressBanner: some View {
@@ -444,6 +482,16 @@ struct MenuPanelView: View {
 
     private var footerSection: some View {
         HStack(spacing: 12) {
+            Toggle(isOn: $viewModel.isHealthMonitoringEnabled) {
+                Text("异常监控")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+            }
+            .toggleStyle(.checkbox)
+            .help("开启后每 8 秒只读检测网关、DNS 与公网连通性，异常时菜单栏图标变红（绝不自动切网）")
+
+            Spacer()
+
             if viewModel.hasSavedPasswordForCurrentNetwork {
                 Button("忘记密码") {
                     viewModel.forgetSavedPasswordForCurrentNetwork()
@@ -453,8 +501,6 @@ struct MenuPanelView: View {
                 .foregroundStyle(.orange)
                 .help("从 APSwitch 钥匙串中删除当前网络的已保存密码")
             }
-
-            Spacer()
 
             Button("退出") {
                 viewModel.quitApplication()
