@@ -226,7 +226,7 @@ struct MenuPanelView: View {
             Divider()
 
             HStack {
-                Button("彻底清理并卸载…") {
+                Button("卸载") {
                     viewModel.confirmAndCleanUninstall()
                 }
                 .buttonStyle(.plain)
