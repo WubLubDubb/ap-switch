@@ -1,0 +1,450 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		100000010000000000000001 /* APSwitchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000010000000000000001 /* APSwitchApp.swift */; };
+		100000020000000000000001 /* AppViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000020000000000000001 /* AppViewModel.swift */; };
+		100000030000000000000001 /* WiFiModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000030000000000000001 /* WiFiModels.swift */; };
+		100000040000000000000001 /* SwitchModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000040000000000000001 /* SwitchModels.swift */; };
+		100000050000000000000001 /* LocationAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000050000000000000001 /* LocationAccess.swift */; };
+		100000060000000000000001 /* WiFiService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000060000000000000001 /* WiFiService.swift */; };
+		100000070000000000000001 /* CoreWLANService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000070000000000000001 /* CoreWLANService.swift */; };
+		100000080000000000000001 /* ConnectionObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000080000000000000001 /* ConnectionObserver.swift */; };
+		100000090000000000000001 /* SwitchClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000090000000000000001 /* SwitchClock.swift */; };
+		1000000A0000000000000001 /* SwitchCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000A0000000000000001 /* SwitchCoordinator.swift */; };
+		1000000B0000000000000001 /* MenuPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000B0000000000000001 /* MenuPanelView.swift */; };
+		1000000C0000000000000001 /* AccessPointRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000C0000000000000001 /* AccessPointRowView.swift */; };
+		1000000D0000000000000001 /* SwitchConfirmationPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000D0000000000000001 /* SwitchConfirmationPresenter.swift */; };
+		1000000F0000000000000001 /* KeychainPasswordStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2000000F0000000000000001 /* KeychainPasswordStore.swift */; };
+		100000110000000000000001 /* MockClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000110000000000000001 /* MockClock.swift */; };
+		100000120000000000000001 /* MockWiFiService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000120000000000000001 /* MockWiFiService.swift */; };
+		100000130000000000000001 /* BSSIDFormattingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000130000000000000001 /* BSSIDFormattingTests.swift */; };
+		100000140000000000000001 /* SwitchCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000140000000000000001 /* SwitchCoordinatorTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		900000010000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 700000010000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 600000010000000000000001;
+			remoteInfo = APSwitch;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		200000010000000000000001 /* APSwitchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APSwitchApp.swift; sourceTree = "<group>"; };
+		200000020000000000000001 /* AppViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppViewModel.swift; sourceTree = "<group>"; };
+		200000030000000000000001 /* WiFiModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WiFiModels.swift; sourceTree = "<group>"; };
+		200000040000000000000001 /* SwitchModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitchModels.swift; sourceTree = "<group>"; };
+		200000050000000000000001 /* LocationAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationAccess.swift; sourceTree = "<group>"; };
+		200000060000000000000001 /* WiFiService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WiFiService.swift; sourceTree = "<group>"; };
+		200000070000000000000001 /* CoreWLANService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreWLANService.swift; sourceTree = "<group>"; };
+		200000080000000000000001 /* ConnectionObserver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionObserver.swift; sourceTree = "<group>"; };
+		200000090000000000000001 /* SwitchClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitchClock.swift; sourceTree = "<group>"; };
+		2000000A0000000000000001 /* SwitchCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitchCoordinator.swift; sourceTree = "<group>"; };
+		2000000B0000000000000001 /* MenuPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuPanelView.swift; sourceTree = "<group>"; };
+		2000000C0000000000000001 /* AccessPointRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessPointRowView.swift; sourceTree = "<group>"; };
+		2000000D0000000000000001 /* SwitchConfirmationPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitchConfirmationPresenter.swift; sourceTree = "<group>"; };
+		2000000E0000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		2000000F0000000000000001 /* KeychainPasswordStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainPasswordStore.swift; sourceTree = "<group>"; };
+		200000110000000000000001 /* MockClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockClock.swift; sourceTree = "<group>"; };
+		200000120000000000000001 /* MockWiFiService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockWiFiService.swift; sourceTree = "<group>"; };
+		200000130000000000000001 /* BSSIDFormattingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BSSIDFormattingTests.swift; sourceTree = "<group>"; };
+		200000140000000000000001 /* SwitchCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitchCoordinatorTests.swift; sourceTree = "<group>"; };
+		200000200000000000000001 /* APSwitch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = APSwitch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		200000210000000000000001 /* APSwitchTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = APSwitchTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		400000010000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		400000020000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		300000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				300000010000000000000001 /* APSwitch */,
+				300000100000000000000001 /* APSwitchTests */,
+				300000200000000000000001 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		300000010000000000000001 /* APSwitch */ = {
+			isa = PBXGroup;
+			children = (
+				2000000E0000000000000001 /* Info.plist */,
+				300000020000000000000001 /* App */,
+				300000030000000000000001 /* Models */,
+				300000040000000000000001 /* Services */,
+				300000050000000000000001 /* Coordinator */,
+				300000060000000000000001 /* Views */,
+			);
+			path = APSwitch;
+			sourceTree = "<group>";
+		};
+		300000020000000000000001 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				200000010000000000000001 /* APSwitchApp.swift */,
+				200000020000000000000001 /* AppViewModel.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		300000030000000000000001 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				200000030000000000000001 /* WiFiModels.swift */,
+				200000040000000000000001 /* SwitchModels.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		300000040000000000000001 /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				200000050000000000000001 /* LocationAccess.swift */,
+				200000060000000000000001 /* WiFiService.swift */,
+				200000070000000000000001 /* CoreWLANService.swift */,
+				200000080000000000000001 /* ConnectionObserver.swift */,
+				200000090000000000000001 /* SwitchClock.swift */,
+				2000000F0000000000000001 /* KeychainPasswordStore.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		300000050000000000000001 /* Coordinator */ = {
+			isa = PBXGroup;
+			children = (
+				2000000A0000000000000001 /* SwitchCoordinator.swift */,
+			);
+			path = Coordinator;
+			sourceTree = "<group>";
+		};
+		300000060000000000000001 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				2000000B0000000000000001 /* MenuPanelView.swift */,
+				2000000C0000000000000001 /* AccessPointRowView.swift */,
+				2000000D0000000000000001 /* SwitchConfirmationPresenter.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		300000100000000000000001 /* APSwitchTests */ = {
+			isa = PBXGroup;
+			children = (
+				300000110000000000000001 /* Mocks */,
+				200000130000000000000001 /* BSSIDFormattingTests.swift */,
+				200000140000000000000001 /* SwitchCoordinatorTests.swift */,
+			);
+			path = APSwitchTests;
+			sourceTree = "<group>";
+		};
+		300000110000000000000001 /* Mocks */ = {
+			isa = PBXGroup;
+			children = (
+				200000110000000000000001 /* MockClock.swift */,
+				200000120000000000000001 /* MockWiFiService.swift */,
+			);
+			path = Mocks;
+			sourceTree = "<group>";
+		};
+		300000200000000000000001 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				200000200000000000000001 /* APSwitch.app */,
+				200000210000000000000001 /* APSwitchTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		600000010000000000000001 /* APSwitch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 800000020000000000000001 /* Build configuration list for PBXNativeTarget "APSwitch" */;
+			buildPhases = (
+				500000010000000000000001 /* Sources */,
+				400000010000000000000001 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = APSwitch;
+			productName = APSwitch;
+			productReference = 200000200000000000000001 /* APSwitch.app */;
+			productType = "com.apple.product-type.application";
+		};
+		600000020000000000000001 /* APSwitchTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 800000030000000000000001 /* Build configuration list for PBXNativeTarget "APSwitchTests" */;
+			buildPhases = (
+				500000020000000000000001 /* Sources */,
+				400000020000000000000001 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				900000020000000000000001 /* PBXTargetDependency */,
+			);
+			name = APSwitchTests;
+			productName = APSwitchTests;
+			productReference = 200000210000000000000001 /* APSwitchTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		700000010000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1640;
+				LastUpgradeCheck = 1640;
+				TargetAttributes = {
+					600000010000000000000001 = {
+						CreatedOnToolsVersion = 16.4;
+					};
+					600000020000000000000001 = {
+						CreatedOnToolsVersion = 16.4;
+						TestTargetID = 600000010000000000000001;
+					};
+				};
+			};
+			buildConfigurationList = 800000010000000000000001 /* Build configuration list for PBXProject "APSwitch" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = zh-Hans;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				zh-Hans,
+				Base,
+			);
+			mainGroup = 300000000000000000000001;
+			productRefGroup = 300000200000000000000001 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				600000010000000000000001 /* APSwitch */,
+				600000020000000000000001 /* APSwitchTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		500000010000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				100000010000000000000001 /* APSwitchApp.swift in Sources */,
+				100000020000000000000001 /* AppViewModel.swift in Sources */,
+				100000030000000000000001 /* WiFiModels.swift in Sources */,
+				100000040000000000000001 /* SwitchModels.swift in Sources */,
+				100000050000000000000001 /* LocationAccess.swift in Sources */,
+				100000060000000000000001 /* WiFiService.swift in Sources */,
+				100000070000000000000001 /* CoreWLANService.swift in Sources */,
+				100000080000000000000001 /* ConnectionObserver.swift in Sources */,
+				100000090000000000000001 /* SwitchClock.swift in Sources */,
+				1000000A0000000000000001 /* SwitchCoordinator.swift in Sources */,
+				1000000B0000000000000001 /* MenuPanelView.swift in Sources */,
+				1000000C0000000000000001 /* AccessPointRowView.swift in Sources */,
+				1000000D0000000000000001 /* SwitchConfirmationPresenter.swift in Sources */,
+				1000000F0000000000000001 /* KeychainPasswordStore.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		500000020000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				100000110000000000000001 /* MockClock.swift in Sources */,
+				100000120000000000000001 /* MockWiFiService.swift in Sources */,
+				100000130000000000000001 /* BSSIDFormattingTests.swift in Sources */,
+				100000140000000000000001 /* SwitchCoordinatorTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		900000020000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 600000010000000000000001 /* APSwitch */;
+			targetProxy = 900000010000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		810000010000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		810000020000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		810000030000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = APSwitch/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = local.apswitch.APSwitch;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Debug;
+		};
+		810000040000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = APSwitch/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = local.apswitch.APSwitch;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Release;
+		};
+		810000050000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = local.apswitch.APSwitchTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/APSwitch.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/APSwitch";
+			};
+			name = Debug;
+		};
+		810000060000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = local.apswitch.APSwitchTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/APSwitch.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/APSwitch";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		800000010000000000000001 /* Build configuration list for PBXProject "APSwitch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				810000010000000000000001 /* Debug */,
+				810000020000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		800000020000000000000001 /* Build configuration list for PBXNativeTarget "APSwitch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				810000030000000000000001 /* Debug */,
+				810000040000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		800000030000000000000001 /* Build configuration list for PBXNativeTarget "APSwitchTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				810000050000000000000001 /* Debug */,
+				810000060000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 700000010000000000000001 /* Project object */;
+}
