@@ -45,6 +45,10 @@ struct MenuPanelView: View {
                 networkHealthBanner
             }
 
+            if let locked = viewModel.lockedAccessPoint {
+                lockedAccessPointBanner(locked)
+            }
+
             if viewModel.switchPhase.isBusy {
                 switchProgressBanner
             } else if let waitState = viewModel.pendingSignalWait {
@@ -200,7 +204,7 @@ struct MenuPanelView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("网络异常监控")
                             .font(.system(size: 12.5, weight: .medium))
-                        Text("每 8 秒只读检测网关延迟、DNS 与公网连通性，连续 5 次异常时菜单栏图标变红（避免偶发波动打扰，绝不自动切网）。")
+                        Text("每 8 秒只读检测网关延迟、DNS 与公网连通性，连续 3 次异常时菜单栏图标变红（避免偶发波动打扰，绝不自动切网）。")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -589,6 +593,87 @@ struct MenuPanelView: View {
         .background(backgroundFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
+    // MARK: - 锁定接入点状态横幅
+
+    private func lockedAccessPointBanner(_ locked: LockedAccessPointState) -> some View {
+        let targetFull = BSSIDFormatter.fullDisplay(locked.targetBSSID)
+        let targetCh = locked.targetChannel.map { "信道 \($0)" } ?? "信道未知"
+
+        let tint: Color = if locked.isPausedOnOtherNetwork {
+            .secondary
+        } else if locked.isCurrentlyOnTarget {
+            .accentColor
+        } else {
+            .orange
+        }
+
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Image(systemName: locked.isCurrentlyOnTarget ? "lock.fill" : "lock.rotation")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(tint)
+
+                if locked.isPausedOnOtherNetwork {
+                    Text("锁定已暂停（当前不在原网络）")
+                        .font(.system(size: 12, weight: .semibold))
+                } else if locked.isCurrentlyOnTarget {
+                    Text("已锁定当前接入点（\(targetCh)）")
+                        .font(.system(size: 12, weight: .semibold))
+                } else {
+                    Text("已偏离锁定目标 · 等待信号占优自动切回")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.orange)
+                }
+
+                Spacer(minLength: 4)
+
+                Button("解除") {
+                    viewModel.unlockAccessPoint()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.secondary)
+            }
+
+            if !locked.isCurrentlyOnTarget && !locked.isPausedOnOtherNetwork {
+                let currentCh = locked.currentChannel.map { "信道 \($0)" } ?? "信道未知"
+                let tRSSI = locked.targetRSSI.map { "\($0) dBm" } ?? "暂未扫到"
+                let cRSSI = locked.currentRSSI.map { "\($0) dBm" } ?? "- dBm"
+
+                Text("目标 \(targetCh)（\(tRSSI)）vs 当前 \(currentCh)（\(cRSSI)）")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(.secondary)
+
+                if locked.cooldownRemainingSeconds > 0 {
+                    Text("切回冷却中（剩余 \(locked.cooldownRemainingSeconds) 秒）…")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                } else if let note = locked.note {
+                    Text(note)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.orange)
+                }
+
+                HStack(spacing: 8) {
+                    Button("立即切回") {
+                        viewModel.triggerImmediateLockRecovery()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(viewModel.switchPhase.isBusy)
+                }
+                .padding(.top, 1)
+            } else {
+                Text("目标：\(targetFull)")
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(tint.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
     // MARK: - 限时等待信号占优横幅
 
     private func pendingSignalWaitBanner(_ wait: PendingSignalWaitState) -> some View {
@@ -757,9 +842,12 @@ struct MenuPanelView: View {
                             candidate: candidate,
                             isCurrent: candidate.bssid == currentSnapshot.bssid,
                             isSelected: candidate.bssid == viewModel.selectedCandidateBSSID,
+                            isLocked: viewModel.lockedAccessPoint?.targetBSSID == candidate.bssid,
                             isSecurityCompatible: candidate.supports(security: currentSnapshot.security),
                             isSwitchEnabled: viewModel.canInitiateSwitch,
-                            onSelectSwitch: { viewModel.initiateSwitch(to: candidate) }
+                            canToggleLock: currentSnapshot.security.isSupportedForManualSwitch && candidate.supports(security: currentSnapshot.security),
+                            onSelectSwitch: { viewModel.initiateSwitch(to: candidate) },
+                            onToggleLock: { viewModel.toggleLock(for: candidate) }
                         )
                     }
                     Text("当前未发现其他同名接入点。可稍后点击“刷新”重新扫描。")
@@ -778,9 +866,12 @@ struct MenuPanelView: View {
                                 candidate: candidate,
                                 isCurrent: candidate.bssid == currentSnapshot.bssid,
                                 isSelected: candidate.bssid == viewModel.selectedCandidateBSSID,
+                                isLocked: viewModel.lockedAccessPoint?.targetBSSID == candidate.bssid,
                                 isSecurityCompatible: candidate.supports(security: currentSnapshot.security),
                                 isSwitchEnabled: viewModel.canInitiateSwitch,
-                                onSelectSwitch: { viewModel.initiateSwitch(to: candidate) }
+                                canToggleLock: currentSnapshot.security.isSupportedForManualSwitch && candidate.supports(security: currentSnapshot.security),
+                                onSelectSwitch: { viewModel.initiateSwitch(to: candidate) },
+                                onToggleLock: { viewModel.toggleLock(for: candidate) }
                             )
                         }
                     }

@@ -7,7 +7,8 @@ A native macOS menu bar utility for inspecting the current Wi-Fi access point (B
 ## Key Features
 
 - **Strictly Manual Switching**: Performs a single switch only after you select a target AP, confirm the brief disconnect risk, and submit the Wi-Fi password. Never disconnects, reconnects, or retries automatically in the background.
-- **Optional Network Health Monitor**: Runs lightweight read-only checks every 8 seconds (gateway ping latency, Wi-Fi DNS resolution, and direct HTTPS reachability without proxy). The menu bar antenna icon turns red only after **5 consecutive failed checks** to avoid distraction from brief transient spikes (toggleable anytime; never triggers automatic switching).
+- **Optional Network Health Monitor**: Runs lightweight read-only checks every 8 seconds (gateway ping latency, Wi-Fi DNS resolution, and direct HTTPS reachability without proxy). The menu bar antenna icon turns red after **3 consecutive failed checks** to balance fast feedback with noise filtering (toggleable anytime; never triggers automatic switching).
+- **Optional AP Lock Guard**: Off by default. Click the lock icon on any AP row to lock by full BSSID. Silent with zero extra scanning while on the locked AP; if macOS roams away on the same SSID, APSwitch watches and automatically switches back once `target RSSI ≥ current RSSI` (with a 20s cooldown, auto-paused on other networks, one-click unlock).
 - **Isolated Keychain Option**: Passwords live only in memory for a single association by default. Optionally check "Remember password in APSwitch Keychain" (off by default) to store credentials in an app-private Keychain service keyed by `SHA256(ssidData) + securityKind`, with a one-click **Forget Password** action. Never reads macOS system Wi-Fi Keychain entries.
 - **Zero System Configuration Changes**: Never alters VPN, system proxies, DNS settings, preferred network order, or MDM profiles. Uses only public Apple frameworks with no privileged helpers.
 

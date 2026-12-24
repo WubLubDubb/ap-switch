@@ -29,12 +29,15 @@ public final class RollingFileLogger: @unchecked Sendable {
 
     public init(
         logDirectory: URL = RollingFileLogger.defaultLogDirectory,
-        retentionDays: Int = 7
+        retentionDays: Int = 7,
+        pruneOnInit: Bool = true
     ) {
         self.logDirectory = logDirectory
         self.retentionDays = max(1, retentionDays)
-        queue.async { [weak self] in
-            self?.pruneExpiredLogsSync(referenceDate: Date())
+        if pruneOnInit {
+            queue.async { [weak self] in
+                self?.pruneExpiredLogsSync(referenceDate: Date())
+            }
         }
     }
 

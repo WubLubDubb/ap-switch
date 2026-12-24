@@ -15,6 +15,22 @@ public struct PendingSignalWaitState: Sendable, Equatable {
     public let note: String?
 }
 
+/// 已锁定接入点的守护状态（方式 A：偏离后等待目标信号 >= 当前信号时自动切回，绝不包含密码）
+public struct LockedAccessPointState: Sendable, Equatable {
+    public let ssidData: Data
+    public let ssidDisplayName: String
+    public let security: WiFiSecurityKind
+    public let targetBSSID: String
+    public let targetChannel: Int?
+    public let isCurrentlyOnTarget: Bool
+    public let isPausedOnOtherNetwork: Bool
+    public let targetRSSI: Int?
+    public let currentChannel: Int?
+    public let currentRSSI: Int?
+    public let cooldownRemainingSeconds: Int
+    public let note: String?
+}
+
 /// 菜单栏面板主视图模型，统一协调只读状态刷新、事件监听与手动切换流程
 @MainActor
 public final class AppViewModel: ObservableObject {
@@ -32,10 +48,11 @@ public final class AppViewModel: ObservableObject {
     @Published public private(set) var authorizationState: LocationAuthorizationState
     @Published public private(set) var hasSavedPasswordForCurrentNetwork: Bool = false
     @Published public private(set) var healthSnapshot: NetworkHealthSnapshot = .unknown
-    /// 连续检测到网络异常的次数；达到阈值（5 次）后才将顶部菜单栏图标标红，避免偶发波动打扰
+    /// 连续检测到网络异常的次数；达到阈值（3 次）后将顶部菜单栏图标标红，兼顾及时性与防单次波动打扰
     @Published public private(set) var consecutiveHealthFailures: Int = 0
-    public let healthAlertThreshold: Int = 5
+    public let healthAlertThreshold: Int = 3
     @Published public private(set) var pendingSignalWait: PendingSignalWaitState?
+    @Published public private(set) var lockedAccessPoint: LockedAccessPointState?
 
     /// 等待信号占优的限时秒数（默认 45 秒，可在设置页调整）
     @Published public var waitTimeoutSeconds: Int {
@@ -78,7 +95,11 @@ public final class AppViewModel: ObservableObject {
     private var connectionObserver: ConnectionObserver?
     private var healthMonitorTask: Task<Void, Never>?
     private var signalWaitTask: Task<Void, Never>?
+    private var lockGuardTask: Task<Void, Never>?
     private var forceImmediateFromWait = false
+    private var forceImmediateFromLock = false
+    private var lastLockAutoSwitchAt: Date?
+    private let lockAutoSwitchCooldownSeconds: TimeInterval = 20
     private var cancellables: Set<AnyCancellable> = []
 
     /// 同 SSID 近期扫描缓存（2 分钟内），防止 DFS 信道（如 64）因单次被动扫描漏扫而从列表闪现消失
@@ -290,6 +311,7 @@ public final class AppViewModel: ObservableObject {
         lastUpdatedAt = snapshot.timestamp
         syncSavedPasswordFlag(for: snapshot)
         recordRoamIfNeeded(from: previousSnapshot, to: snapshot)
+        syncLockStateWithSnapshot(snapshot)
 
         guard snapshot.isFullyReadableConnected, let ssidData = snapshot.ssidData else {
             candidates = []
@@ -467,6 +489,7 @@ public final class AppViewModel: ObservableObject {
 
         stopHealthMonitoringLoop()
         cancelPendingSignalWait()
+        unlockAccessPoint()
         connectionObserver?.stop()
 
         // 1. 取消开机自启
@@ -507,6 +530,10 @@ public final class AppViewModel: ObservableObject {
               let ssidData = snapshot.ssidData else { return }
         passwordStore.deletePassword(ssidData: ssidData, security: snapshot.security)
         hasSavedPasswordForCurrentNetwork = false
+        // 若当前网络正处于锁定守护中，清空密码后同步解除锁定
+        if lockedAccessPoint?.ssidData == ssidData {
+            unlockAccessPoint()
+        }
     }
 
     private func syncSavedPasswordFlag(for snapshot: ConnectionSnapshot) {
@@ -780,10 +807,275 @@ public final class AppViewModel: ObservableObject {
         }
     }
 
+    // MARK: - 锁定接入点（方式 A：偏离后等待目标信号 >= 当前信号时自动切回）
+
+    /// 切换指定接入点的锁定状态
+    public func toggleLock(for candidate: AccessPointCandidate) {
+        if lockedAccessPoint?.targetBSSID == candidate.bssid {
+            unlockAccessPoint()
+            return
+        }
+        lockAccessPoint(candidate)
+    }
+
+    /// 锁定指定接入点（如当前网络尚未保存钥匙串密码，会先弹出一次安全输入框）
+    public func lockAccessPoint(_ candidate: AccessPointCandidate) {
+        guard let source = currentSnapshot,
+              source.isFullyReadableConnected,
+              let ssidData = source.ssidData,
+              source.security.isSupportedForManualSwitch,
+              candidate.supports(security: source.security) else {
+            return
+        }
+
+        if !passwordStore.hasPassword(ssidData: ssidData, security: source.security) {
+            guard let enteredPassword = confirmationPresenter.requestPasswordForLock(
+                networkName: source.ssidDisplayName ?? candidate.ssidDisplayName,
+                security: source.security,
+                target: candidate
+            ) else {
+                return
+            }
+            passwordStore.savePassword(enteredPassword, ssidData: ssidData, security: source.security)
+            hasSavedPasswordForCurrentNetwork = true
+        }
+
+        cancelPendingSignalWait()
+        lastLockAutoSwitchAt = nil
+        forceImmediateFromLock = false
+
+        let onTarget = (source.bssid == candidate.bssid)
+        lockedAccessPoint = LockedAccessPointState(
+            ssidData: ssidData,
+            ssidDisplayName: source.ssidDisplayName ?? candidate.ssidDisplayName,
+            security: source.security,
+            targetBSSID: candidate.bssid,
+            targetChannel: candidate.channel,
+            isCurrentlyOnTarget: onTarget,
+            isPausedOnOtherNetwork: false,
+            targetRSSI: candidate.rssi,
+            currentChannel: source.channel,
+            currentRSSI: source.rssi,
+            cooldownRemainingSeconds: 0,
+            note: nil
+        )
+
+        fileLogger.log(
+            category: "lock",
+            event: "enabled",
+            details: [
+                "target_bssid": BSSIDFormatter.fullDisplay(candidate.bssid),
+                "target_channel": candidate.channel.map(String.init) ?? "-"
+            ]
+        )
+
+        if !onTarget {
+            startLockGuardLoopIfNeeded()
+        } else {
+            stopLockGuardLoop()
+        }
+    }
+
+    /// 解除接入点锁定并停止守护循环
+    public func unlockAccessPoint() {
+        if let locked = lockedAccessPoint {
+            fileLogger.log(
+                category: "lock",
+                event: "disabled",
+                details: [
+                    "target_bssid": BSSIDFormatter.fullDisplay(locked.targetBSSID)
+                ]
+            )
+        }
+        stopLockGuardLoop()
+        lockedAccessPoint = nil
+        forceImmediateFromLock = false
+        lastLockAutoSwitchAt = nil
+    }
+
+    /// 偏离锁定目标期间，用户主动要求不等信号反超、立即切回一次
+    public func triggerImmediateLockRecovery() {
+        guard let locked = lockedAccessPoint, !locked.isCurrentlyOnTarget, !locked.isPausedOnOtherNetwork else { return }
+        forceImmediateFromLock = true
+        startLockGuardLoopIfNeeded()
+    }
+
+    /// 每次刷新当前连接快照时，同步更新锁定状态并按需拉起或停止方式 A 守护循环
+    private func syncLockStateWithSnapshot(_ snapshot: ConnectionSnapshot) {
+        guard let locked = lockedAccessPoint else { return }
+
+        // 若切到了其他 Wi-Fi、关闭了 Wi-Fi 或离线，仅暂停守护，绝不乱切
+        guard snapshot.isFullyReadableConnected, snapshot.ssidData == locked.ssidData else {
+            stopLockGuardLoop()
+            lockedAccessPoint = LockedAccessPointState(
+                ssidData: locked.ssidData,
+                ssidDisplayName: locked.ssidDisplayName,
+                security: locked.security,
+                targetBSSID: locked.targetBSSID,
+                targetChannel: locked.targetChannel,
+                isCurrentlyOnTarget: false,
+                isPausedOnOtherNetwork: true,
+                targetRSSI: locked.targetRSSI,
+                currentChannel: snapshot.channel,
+                currentRSSI: snapshot.rssi,
+                cooldownRemainingSeconds: 0,
+                note: "当前未连接原网络，锁定已暂停"
+            )
+            return
+        }
+
+        let onTarget = (snapshot.bssid == locked.targetBSSID)
+        lockedAccessPoint = LockedAccessPointState(
+            ssidData: locked.ssidData,
+            ssidDisplayName: locked.ssidDisplayName,
+            security: locked.security,
+            targetBSSID: locked.targetBSSID,
+            targetChannel: onTarget ? (snapshot.channel ?? locked.targetChannel) : locked.targetChannel,
+            isCurrentlyOnTarget: onTarget,
+            isPausedOnOtherNetwork: false,
+            targetRSSI: onTarget ? snapshot.rssi : locked.targetRSSI,
+            currentChannel: snapshot.channel,
+            currentRSSI: snapshot.rssi,
+            cooldownRemainingSeconds: 0,
+            note: nil
+        )
+
+        if onTarget {
+            // 已回到锁定目标，停止高频扫描，回归安静状态
+            stopLockGuardLoop()
+        } else {
+            // 检测到已偏离锁定目标，启动方式 A 守护：等待目标信号 >= 当前信号时自动切回
+            startLockGuardLoopIfNeeded()
+        }
+    }
+
+    private func startLockGuardLoopIfNeeded() {
+        guard lockGuardTask == nil, lockedAccessPoint != nil else { return }
+        lockGuardTask = Task { @MainActor [weak self] in
+            defer {
+                self?.lockGuardTask = nil
+                self?.forceImmediateFromLock = false
+            }
+
+            while !Task.isCancelled {
+                guard let self, let locked = self.lockedAccessPoint else { return }
+                if self.switchCoordinator.isBusy || self.pendingSignalWait != nil {
+                    try? await Task.sleep(for: .seconds(1))
+                    continue
+                }
+
+                self.locationAccess.refreshStatus()
+                let auth = self.locationAccess.authorizationState
+                guard auth.isAuthorized else {
+                    try? await Task.sleep(for: .seconds(3))
+                    continue
+                }
+
+                let snap = await self.wifiService.readCurrentSnapshot(authorization: auth)
+                self.currentSnapshot = snap
+
+                guard snap.isFullyReadableConnected, snap.ssidData == locked.ssidData else {
+                    self.syncLockStateWithSnapshot(snap)
+                    return
+                }
+
+                if snap.bssid == locked.targetBSSID {
+                    self.syncLockStateWithSnapshot(snap)
+                    return
+                }
+
+                guard let savedPassword = self.passwordStore.loadPassword(
+                    ssidData: locked.ssidData,
+                    security: locked.security
+                ), !savedPassword.isEmpty else {
+                    self.unlockAccessPoint()
+                    return
+                }
+
+                var latestTarget: AccessPointCandidate?
+                if let batch = try? await self.wifiService.scanForNetworks(ssidData: locked.ssidData, authorization: auth) {
+                    self.candidates = self.mergeRecentCandidates(fresh: batch.candidates, scannedAt: batch.scannedAt)
+                    self.lastUpdatedAt = batch.scannedAt
+                    latestTarget = batch.candidates.first(where: { $0.bssid == locked.targetBSSID })
+                }
+
+                let cooldownRemaining: Int = {
+                    guard let last = self.lastLockAutoSwitchAt else { return 0 }
+                    let remain = Int(ceil(self.lockAutoSwitchCooldownSeconds - Date().timeIntervalSince(last)))
+                    return max(0, remain)
+                }()
+
+                let currentRSSI = snap.rssi
+                let targetRSSI = latestTarget?.rssi
+                let targetChannel = latestTarget?.channel ?? locked.targetChannel
+
+                self.lockedAccessPoint = LockedAccessPointState(
+                    ssidData: locked.ssidData,
+                    ssidDisplayName: locked.ssidDisplayName,
+                    security: locked.security,
+                    targetBSSID: locked.targetBSSID,
+                    targetChannel: targetChannel,
+                    isCurrentlyOnTarget: false,
+                    isPausedOnOtherNetwork: false,
+                    targetRSSI: targetRSSI,
+                    currentChannel: snap.channel,
+                    currentRSSI: currentRSSI,
+                    cooldownRemainingSeconds: cooldownRemaining,
+                    note: latestTarget == nil ? "本轮扫描暂未发现锁定目标，继续观察…" : nil
+                )
+
+                let signalReady: Bool = {
+                    if self.forceImmediateFromLock { return true }
+                    guard cooldownRemaining == 0 else { return false }
+                    guard let tRSSI = targetRSSI, let cRSSI = currentRSSI, cRSSI < 0 else { return false }
+                    return tRSSI >= cRSSI
+                }()
+
+                if signalReady, let matched = latestTarget, matched.supports(security: snap.security) {
+                    self.forceImmediateFromLock = false
+                    self.lastLockAutoSwitchAt = Date()
+                    self.fileLogger.log(
+                        category: "lock",
+                        event: "auto_recover_triggered",
+                        details: [
+                            "target_bssid": BSSIDFormatter.fullDisplay(matched.bssid),
+                            "target_rssi": String(matched.rssi),
+                            "current_rssi": currentRSSI.map(String.init) ?? "-"
+                        ]
+                    )
+
+                    let intent = SwitchIntent(
+                        sourceSnapshot: snap,
+                        targetBSSID: matched.bssid,
+                        targetChannel: matched.channel,
+                        targetBand: matched.band
+                    )
+                    let previousCount = self.candidates.count
+                    let result = await self.switchCoordinator.executeSwitch(intent: intent, password: savedPassword)
+                    self.logSwitchResultIfPresent(result)
+                    await self.refreshAfterSwitch(previousCandidateCount: previousCount)
+
+                    if result?.isSuccess == true {
+                        // 切回成功，退出守护循环
+                        return
+                    }
+                }
+
+                try? await Task.sleep(for: .seconds(3))
+            }
+        }
+    }
+
+    private func stopLockGuardLoop() {
+        lockGuardTask?.cancel()
+        lockGuardTask = nil
+    }
+
     /// 退出应用
     public func quitApplication() {
         stopHealthMonitoringLoop()
         cancelPendingSignalWait()
+        stopLockGuardLoop()
         connectionObserver?.stop()
         NSApp.terminate(nil)
     }

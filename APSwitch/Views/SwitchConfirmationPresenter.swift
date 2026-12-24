@@ -116,4 +116,45 @@ public final class SwitchConfirmationPresenter {
             return nil
         }
     }
+
+    /// 首次开启「锁定接入点」且钥匙串尚未保存该网络密码时，请求用户输入一次并存入专属钥匙串
+    public func requestPasswordForLock(
+        networkName: String,
+        security: WiFiSecurityKind,
+        target: AccessPointCandidate
+    ) -> String? {
+        let targetFull = BSSIDFormatter.fullDisplay(target.bssid)
+        let chText = target.channel.map { "信道 \($0)" } ?? "信道未知"
+
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.messageText = "锁定接入点需要记住当前 Wi-Fi 密码"
+        alert.informativeText = """
+        网络：\(networkName)（\(security.displayName)）
+        锁定目标：\(targetFull)（\(chText)）
+
+        当 Mac 自动漫游离开该接入点时，APSwitch 会在目标信号 ≥ 当前信号时自动切回，因此需要将密码保存在 APSwitch 专属钥匙串中（随时可在设置中忘记密码或解除锁定）。
+        """
+
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 350, height: 28))
+        let passwordField = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 350, height: 26))
+        passwordField.placeholderString = "请输入当前 Wi-Fi 密码"
+        passwordField.bezelStyle = .roundedBezel
+        container.addSubview(passwordField)
+
+        alert.accessoryView = container
+        alert.addButton(withTitle: "保存并锁定")
+        alert.addButton(withTitle: "取消")
+        alert.window.initialFirstResponder = passwordField
+
+        NSApp.activate(ignoringOtherApps: true)
+        let response = alert.runModal()
+        let password = passwordField.stringValue
+        passwordField.stringValue = ""
+
+        guard response == .alertFirstButtonReturn, !password.isEmpty else {
+            return nil
+        }
+        return password
+    }
 }

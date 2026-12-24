@@ -87,7 +87,7 @@ final class BSSIDFormattingTests: XCTestCase {
         formatter.dateFormat = "yyyy-MM-dd"
         let referenceDate = try XCTUnwrap(formatter.date(from: "2026-12-23"))
 
-        let logger = RollingFileLogger(logDirectory: tempDir, retentionDays: 7)
+        let logger = RollingFileLogger(logDirectory: tempDir, retentionDays: 7, pruneOnInit: false)
         logger.pruneExpiredLogsSync(referenceDate: referenceDate)
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: oldFile.path), "超过 7 天的旧日志应被自动删除")

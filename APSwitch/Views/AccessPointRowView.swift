@@ -5,9 +5,12 @@ struct AccessPointRowView: View {
     let candidate: AccessPointCandidate
     let isCurrent: Bool
     let isSelected: Bool
+    let isLocked: Bool
     let isSecurityCompatible: Bool
     let isSwitchEnabled: Bool
+    let canToggleLock: Bool
     let onSelectSwitch: () -> Void
+    let onToggleLock: () -> Void
 
     @State private var isHovered = false
     @State private var isExpanded = false
@@ -82,6 +85,20 @@ struct AccessPointRowView: View {
                         .font(.system(size: 11.5, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .frame(width: 54, alignment: .trailing)
+                }
+
+                // 锁定 / 解锁按钮
+                if canToggleLock {
+                    Button {
+                        onToggleLock()
+                    } label: {
+                        Image(systemName: isLocked ? "lock.fill" : "lock.open")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(isLocked ? Color.accentColor : Color.secondary.opacity(0.65))
+                            .frame(width: 20, height: 20)
+                    }
+                    .buttonStyle(.plain)
+                    .help(isLocked ? "解除锁定此接入点" : "锁定此接入点（被自动漫游走后，待信号占优自动切回）")
                 }
 
                 // 展开详情按钮
